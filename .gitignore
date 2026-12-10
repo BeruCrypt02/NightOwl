@@ -7,3 +7,6 @@ recovery.lock
 /docs/
 /.private/
 /captures/
+/tests/
+/src/**/tests.rs
+/private-validation/

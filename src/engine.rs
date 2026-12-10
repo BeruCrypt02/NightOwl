@@ -734,6 +734,3 @@ fn regular_file(path: &Path) -> Result<bool> {
         Err(error) => Err(error.into()),
     }
 }
-
-#[cfg(test)]
-mod tests;

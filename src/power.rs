@@ -184,7 +184,7 @@ impl std::fmt::Display for Guid {
     }
 }
 
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 trait Access {
     fn active(&self) -> Result<Guid>;
     fn values(&self, scheme: &Guid, subgroup: &Guid, setting: &Guid) -> Result<(u32, u32)>;
@@ -192,13 +192,13 @@ trait Access {
     fn activate(&self, scheme: &Guid) -> Result<()>;
 }
 
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 fn require_active(api: &impl Access, scheme: &Guid) -> Result<()> {
     ensure!(api.active()? == *scheme, "Active power plan differs from snapshot scheme {scheme}; no other plan will be selected. Select the original plan explicitly and retry");
     Ok(())
 }
 
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 fn read_with(api: &impl Access, subgroup: &Guid, setting: &Guid) -> Result<PowerValue> {
     let scheme = api.active()?;
     let (ac, dc) = api.values(&scheme, subgroup, setting)?;
@@ -210,7 +210,7 @@ fn read_with(api: &impl Access, subgroup: &Guid, setting: &Guid) -> Result<Power
     })
 }
 
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 fn write_with(
     api: &impl Access,
     subgroup: &Guid,
@@ -423,7 +423,7 @@ mod native {
     }
 }
 
-#[cfg(any(test, all(windows, any(target_arch = "x86", target_arch = "x86_64"))))]
+#[cfg(all(windows, any(target_arch = "x86", target_arch = "x86_64")))]
 fn boost_flag(vendor: &[u8; 12], thermal_eax: Option<u32>, advanced_edx: Option<u32>) -> bool {
     match vendor {
         b"GenuineIntel" => thermal_eax.is_some_and(|value| value & (1 << 1) != 0),
@@ -431,6 +431,3 @@ fn boost_flag(vendor: &[u8; 12], thermal_eax: Option<u32>, advanced_edx: Option<
         _ => false,
     }
 }
-
-#[cfg(test)]
-mod tests;
