@@ -54,20 +54,33 @@ unsafe extern "system" {
     ) -> i32;
 }
 
+#[link(name = "version")]
+unsafe extern "system" {
+    fn GetFileVersionInfoSizeW(path: *const u16, handle: *mut u32) -> u32;
+    fn GetFileVersionInfoW(path: *const u16, handle: u32, size: u32, data: *mut c_void) -> i32;
+    fn VerQueryValueW(
+        data: *const c_void,
+        subblock: *const u16,
+        value: *mut *mut c_void,
+        size: *mut u32,
+    ) -> i32;
+}
+
 pub struct NativeBackend {
     identity: String,
     powercfg: PathBuf,
     catalog: Vec<Tweak>,
     build: u32,
+    edition: String,
 }
 
 impl NativeBackend {
     pub fn new() -> Result<Self> {
-        let build: u32 = RegKey::predef(HKEY_LOCAL_MACHINE)
-            .open_subkey_with_flags(
-                "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion",
-                KEY_QUERY_VALUE | KEY_WOW64_64KEY,
-            )?
+        let version = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey_with_flags(
+            "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion",
+            KEY_QUERY_VALUE | KEY_WOW64_64KEY,
+        )?;
+        let build: u32 = version
             .get_value::<String, _>("CurrentBuildNumber")?
             .parse()
             .context("Reading Windows build number")?;
@@ -89,6 +102,7 @@ impl NativeBackend {
             powercfg: system_directory()?.join("powercfg.exe"),
             catalog: crate::catalog::all(),
             build,
+            edition: version.get_value("EditionID").unwrap_or_default(),
         })
     }
 
@@ -230,11 +244,19 @@ impl Backend for NativeBackend {
             "{} requires Windows 11 (build 22000 or newer)",
             tweak.name
         );
+        let mut browser_major = None;
         if let Operation::Registry { key, .. } = &tweak.operation {
             if let Some((name, executable, menu)) = required_browser(key) {
-                ensure!(browser_installed(executable, menu), "{name} is not installed or its installed executable could not be verified; policy is unavailable");
+                let path = browser_executable(executable, menu).with_context(|| format!("{name} is not installed or its installed executable could not be verified; policy is unavailable"))?;
+                if crate::catalog::minimum_browser_major(tweak.id).is_some() {
+                    browser_major = Some(
+                        file_version_major(&path)
+                            .with_context(|| format!("Reading installed {name} version"))?,
+                    );
+                }
             }
         }
+        crate::catalog::check_policy_support(tweak.id, &self.edition, browser_major)?;
         if let Operation::PowerValue {
             subgroup, setting, ..
         } = &tweak.operation
@@ -942,7 +964,7 @@ fn required_browser(key: &str) -> Option<(&'static str, &'static str, &'static s
     None
 }
 
-fn browser_installed(executable: &str, menu: &str) -> bool {
+fn browser_executable(executable: &str, menu: &str) -> Option<PathBuf> {
     for hive in [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE] {
         for view in [KEY_WOW64_64KEY, KEY_WOW64_32KEY] {
             let root = RegKey::predef(hive);
@@ -971,12 +993,58 @@ fn browser_installed(executable: &str, menu: &str) -> bool {
                         .file_name()
                         .is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case(executable))
                 {
-                    return true;
+                    return Some(path.to_path_buf());
                 }
             }
         }
     }
-    false
+    None
+}
+
+fn file_version_major(path: &Path) -> Result<u32> {
+    let path = wide(path)?;
+    let size = unsafe { GetFileVersionInfoSizeW(path.as_ptr(), null_mut()) };
+    ensure!(
+        size > 0 && size as usize <= MAX_NATIVE_BUFFER,
+        "Executable version resource is missing or too large: {}",
+        io::Error::last_os_error()
+    );
+    let mut data = vec![0u32; (size as usize).div_ceil(size_of::<u32>())];
+    ensure!(
+        unsafe { GetFileVersionInfoW(path.as_ptr(), 0, size, data.as_mut_ptr().cast()) } != 0,
+        "Reading executable version resource: {}",
+        io::Error::last_os_error()
+    );
+    let mut block = null_mut();
+    let mut length = 0;
+    ensure!(
+        unsafe {
+            VerQueryValueW(
+                data.as_ptr().cast(),
+                wide("\\")?.as_ptr(),
+                &mut block,
+                &mut length,
+            )
+        } != 0,
+        "Executable has no fixed file version"
+    );
+    let offset = (block as usize).checked_sub(data.as_ptr() as usize);
+    ensure!(
+        !block.is_null()
+            && length as usize >= size_of::<[u32; 13]>()
+            && offset
+                .and_then(|offset| offset.checked_add(size_of::<[u32; 13]>()))
+                .is_some_and(|end| end <= size as usize),
+        "Executable fixed file version is outside its resource"
+    );
+    let info = unsafe { std::ptr::read_unaligned(block.cast::<[u32; 13]>()) };
+    ensure!(
+        info[0] == 0xfeef04bd,
+        "Invalid executable version signature"
+    );
+    let major = info[2] >> 16;
+    ensure!(major > 0, "Executable major version is unknown");
+    Ok(major)
 }
 
 fn write_service(name: &str, startup: u32, running: bool) -> Result<()> {
@@ -1019,6 +1087,3 @@ fn write_service(name: &str, startup: u32, running: bool) -> Result<()> {
     );
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

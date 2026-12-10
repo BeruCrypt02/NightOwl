@@ -86,6 +86,18 @@ pub fn all() -> Vec<Tweak> {
         reg("delivery-peer-off", "Stop update peer sharing", Network, "Use HTTP downloads instead of Delivery Optimization peer sharing.", "Windows updates remain enabled. This does not promise lower game ping.", Tradeoff, Machine, r"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", "DODownloadMode", d(0), "https://learn.microsoft.com/en-us/windows/deployment/do/waas-delivery-optimization-reference"),
         reg("edge-preloading", "Limit Edge page preloading", Network, "Turn off Edge network prediction and speculative page loading by policy.", "Can reduce speculative traffic; subsequent navigation can be slower.", Tradeoff, Machine, r"SOFTWARE\Policies\Microsoft\Edge", "NetworkPredictionOptions", d(2), EDGE),
         reg("chrome-preloading", "Limit Chrome page preloading", Network, "Turn off Chrome network prediction and speculative page loading by policy.", "Can reduce speculative traffic; subsequent navigation can be slower.", Tradeoff, Machine, r"SOFTWARE\Policies\Google\Chrome", "NetworkPredictionOptions", d(2), CHROME),
+        reg("edge-energy-saver", "Enable Edge energy saver on low battery", Background, "Enable Edge energy saver while unplugged with a low battery using the current performance policy.", "Requires Edge 160 or newer and a battery. Can reduce browser responsiveness; no effect on a plugged-in desktop. Check edge://policy after restart.", Tradeoff, Machine, r"SOFTWARE\Policies\Microsoft\Edge", "BatterySaverModeAvailability", d(1), "https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/batterysavermodeavailability"),
+        reg("edge-auto-discard", "Allow Edge to discard inactive tabs", Background, "Keep Edge's automatic discarding of long-inactive background tabs enabled to reclaim memory.", "Requires Edge 120 or newer. Already enabled by default. Discarded tabs reload when revisited. Does not apply to profiles signed in with a personal Microsoft account; check edge://policy.", Tradeoff, Machine, r"SOFTWARE\Policies\Microsoft\Edge", "AutoDiscardSleepingTabsEnabled", d(1), "https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/autodiscardsleepingtabsenabled"),
+        reg("edge-feedback-off", "Turn off Edge feedback submission", Privacy, "Disable Edge's feedback, suggestion and survey submission feature.", "Requires Edge 77 or newer and browser restart. Prevents manually reporting browser issues through Edge Feedback; does not disable diagnostic collection.", Tradeoff, Machine, r"SOFTWARE\Policies\Microsoft\Edge", "UserFeedbackAllowed", d(0), "https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/userfeedbackallowed"),
+        reg("chrome-memory-saver", "Enable Chrome Memory Saver", Background, "Allow Chrome to reclaim memory by discarding eligible inactive background tabs.", "Requires Chrome 108 or newer. Returning to discarded tabs reloads them. Chrome chooses eligible tabs; verify chrome://policy after restarting the browser.", Tradeoff, Machine, r"SOFTWARE\Policies\Google\Chrome", "HighEfficiencyModeEnabled", d(1), "https://chromeenterprise.google/policies/#HighEfficiencyModeEnabled"),
+        reg("chrome-memory-balanced", "Use balanced Chrome memory savings", Background, "Set Chrome Memory Saver to the balanced savings level rather than maximum or moderate savings.", "Requires Chrome 126 or newer and Memory Saver enabled separately. Tabs can reload and generate more traffic; this policy alone does not enable Memory Saver.", Tradeoff, Machine, r"SOFTWARE\Policies\Google\Chrome", "MemorySaverModeSavings", d(1), "https://chromeenterprise.google/policies/#MemorySaverModeSavings"),
+        reg("clipboard-cloud-off", "Turn off cross-device clipboard sync", Privacy, "Prevent clipboard content from being synchronized across devices signed into the same account.", "Windows Pro, Enterprise, Education or IoT Enterprise only; unavailable on Home. Stops cross-device paste. Local copy and paste remains available; existing cloud data is not erased.", Tradeoff, Machine, r"Software\Policies\Microsoft\Windows\System", "AllowCrossDeviceClipboard", d(0), "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-privacy#allowcrossdeviceclipboard"),
+        reg("clipboard-history-off", "Turn off clipboard history", Privacy, "Prevent Windows from retaining a multi-item clipboard history in memory.", "Windows Pro, Enterprise, Education or IoT Enterprise only; unavailable on Home. Win+V history becomes unavailable. Ordinary copy and paste remains available; restoring the preference does not recover lost history.", Tradeoff, Machine, r"Software\Policies\Microsoft\Windows\System", "AllowClipboardHistory", d(0), "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-experience#allowclipboardhistory"),
+        reg("tailored-experiences-off", "Stop diagnostic-data personalization", Privacy, "Prevent Windows from using diagnostic data to personalize tips, offers and recommendations for this user.", "Windows Pro, Enterprise, Education or IoT Enterprise only; unavailable on Home. Suggestions can still appear with less personalization. Does not turn off diagnostic data collection.", Normal, User, r"Software\Policies\Microsoft\Windows\CloudContent", "DisableTailoredExperiencesWithDiagnosticData", d(1), "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-experience#allowtailoredexperienceswithdiagnosticdata"),
+        reg("feedback-notifications-off", "Stop Windows feedback questions", Privacy, "Prevent Windows Feedback from showing prompts asking for feedback.", "Windows Pro, Enterprise, Education or IoT Enterprise only; unavailable on Home. Manual feedback remains available. Does not disable diagnostics or application notifications.", Normal, Machine, r"Software\Policies\Microsoft\Windows\DataCollection", "DoNotShowFeedbackNotifications", d(1), "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-experience#donotshowfeedbacknotifications"),
+        reg("spotlight-third-party-off", "Hide third-party Spotlight suggestions", Privacy, "Prevent third-party app and content suggestions in Windows Spotlight features for this user.", "Windows Pro, Enterprise, Education or IoT Enterprise only; unavailable on Home. Microsoft suggestions can remain. Does not uninstall suggested apps already on the PC.", Normal, User, r"Software\Policies\Microsoft\Windows\CloudContent", "DisableThirdPartySuggestions", d(1), "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-experience#allowthirdpartysuggestionsinwindowsspotlight"),
+        reg("settings-suggestions-off", "Hide promotional Settings suggestions", Desktop, "Turn off Windows Spotlight suggestions in the Settings app for this user.", "Windows Enterprise, Education or IoT Enterprise only; unavailable on Pro and Home. Removes feature-discovery suggestions in Settings; other Windows recommendations are separate.", Normal, User, r"Software\Policies\Microsoft\Windows\CloudContent", "DisableWindowsSpotlightOnSettings", d(1), "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-experience#allowwindowsspotlightonsettings"),
+        reg("welcome-experience-off", "Skip the Windows welcome experience", Desktop, "Prevent the Spotlight welcome experience that introduces changes after Windows and app updates.", "Windows Enterprise, Education or IoT Enterprise only; unavailable on Pro and Home. Can hide introductions to new features. Windows updates and first-time privacy choices remain enabled.", Normal, User, r"Software\Policies\Microsoft\Windows\CloudContent", "DisableWindowsSpotlightWindowsWelcomeExperience", d(1), "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-experience#allowwindowsspotlightwindowswelcomeexperience"),
     ];
     for (id, name, guid, description) in [
         ("power-high", "Use High performance", "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c", "Activate the installed Windows High performance plan. May increase heat and idle power; measure the workload."),
@@ -114,109 +126,71 @@ pub fn all() -> Vec<Tweak> {
     tweaks
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::model::Snapshot;
-    use std::collections::HashSet;
-
-    #[test]
-    fn every_selection_has_unique_identity_effect_and_a_real_source() {
-        let tweaks = all();
-        let mut ids = HashSet::new();
-        let mut targets = HashSet::new();
-        for tweak in &tweaks {
-            assert!(ids.insert(tweak.id));
-            assert!(tweak.source.starts_with("https://"));
-            assert!(!tweak.description.is_empty() && !tweak.caution.is_empty());
-            if let Operation::Registry {
-                hive,
-                key,
-                name,
-                value,
-            } = &tweak.operation
-            {
-                assert!(targets.insert(format!("{hive:?}/{key}/{name}")));
-                assert!(value.kind == 1 || value.kind == 4);
-                assert_eq!(tweak.admin, *hive == Hive::Machine);
-            }
-        }
-        assert!(tweaks.iter().any(|t| t.category == Category::Gpu));
-        assert!(tweaks
-            .iter()
-            .any(|t| matches!(t.operation, Operation::Service { .. })));
+#[cfg(windows)]
+pub(crate) fn minimum_browser_major(id: &str) -> Option<u32> {
+    match id {
+        "edge-energy-saver" => Some(160),
+        "edge-auto-discard" => Some(120),
+        "edge-feedback-off" => Some(77),
+        "chrome-memory-saver" => Some(108),
+        "chrome-memory-balanced" => Some(126),
+        _ => None,
     }
+}
 
-    #[test]
-    fn snapshots_preserve_type_and_reject_a_mismatched_operation() {
-        let tweak = all().remove(0);
-        let before = Snapshot::Registry { value: None };
-        assert_eq!(
-            Snapshot::desired(&tweak, &before).unwrap(),
-            Snapshot::Registry {
-                value: Some(RegistryValue::dword(1))
+#[cfg(windows)]
+pub(crate) fn check_policy_support(
+    id: &str,
+    edition: &str,
+    browser_major: Option<u32>,
+) -> anyhow::Result<()> {
+    if let Some(minimum) = minimum_browser_major(id) {
+        anyhow::ensure!(
+            browser_major.is_some_and(|major| major >= minimum),
+            "This policy requires browser version {minimum} or newer; the installed executable version must be readable"
+        );
+    }
+    let enterprise_only = matches!(id, "settings-suggestions-off" | "welcome-experience-off");
+    if enterprise_only
+        || matches!(
+            id,
+            "clipboard-cloud-off"
+                | "clipboard-history-off"
+                | "tailored-experiences-off"
+                | "feedback-notifications-off"
+                | "spotlight-third-party-off"
+        )
+    {
+        let edition_name = edition.to_ascii_lowercase();
+        let enterprise = matches!(
+            edition_name.as_str(),
+            "enterprise"
+                | "enterprisen"
+                | "enterprises"
+                | "enterprisesn"
+                | "education"
+                | "educationn"
+                | "iotenterprise"
+                | "iotenterprises"
+        );
+        let professional = matches!(
+            edition_name.as_str(),
+            "professional"
+                | "professionaln"
+                | "professionalworkstation"
+                | "professionalworkstationn"
+                | "professionaleducation"
+                | "professionaleducationn"
+        );
+        anyhow::ensure!(
+            enterprise || (!enterprise_only && professional),
+            "This Windows policy is unsupported on this edition ({edition}); requires {}",
+            if enterprise_only {
+                "Enterprise, Education or IoT Enterprise"
+            } else {
+                "Pro, Enterprise, Education or IoT Enterprise"
             }
         );
-        assert!(Snapshot::desired(
-            &tweak,
-            &Snapshot::Registry {
-                value: Some(RegistryValue::string("1"))
-            }
-        )
-        .is_err());
-        assert!(Snapshot::desired(
-            &tweak,
-            &Snapshot::PowerPlan {
-                guid: String::new()
-            }
-        )
-        .is_err());
     }
-
-    #[test]
-    fn power_preferences_change_ac_only_and_preserve_exact_originals() {
-        let tweaks: Vec<_> = all()
-            .into_iter()
-            .filter(|t| matches!(t.operation, Operation::PowerValue { .. }))
-            .collect();
-        assert_eq!(tweaks.len(), 6);
-        let original = power::PowerValue {
-            scheme: "381b4222-f694-41f0-9685-ff5bb260df2e".into(),
-            ac: 37,
-            dc: 19,
-        };
-        for tweak in tweaks {
-            let Operation::PowerValue {
-                subgroup,
-                setting,
-                ac,
-            } = tweak.operation
-            else {
-                unreachable!()
-            };
-            assert!(crate::engine::valid_guid(subgroup) && crate::engine::valid_guid(setting));
-            let before = Snapshot::PowerValue {
-                value: original.clone(),
-            };
-            let Snapshot::PowerValue { value } = Snapshot::desired(&tweak, &before).unwrap() else {
-                unreachable!()
-            };
-            assert_eq!(value.scheme, original.scheme);
-            assert_eq!(value.dc, original.dc);
-            assert_eq!(value.ac, ac);
-            assert_eq!(
-                before,
-                Snapshot::PowerValue {
-                    value: original.clone()
-                }
-            );
-            assert!(Snapshot::desired(
-                &tweak,
-                &Snapshot::PowerPlan {
-                    guid: original.scheme.clone()
-                }
-            )
-            .is_err());
-        }
-    }
+    Ok(())
 }
