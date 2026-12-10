@@ -7,3 +7,5 @@ pub mod system;
 pub mod ui;
 #[cfg(windows)]
 pub mod windows;
+#[cfg(windows)]
+pub mod gui;
