@@ -1,5 +1,3 @@
-#![cfg_attr(windows, windows_subsystem = "windows")]
-
 use anyhow::{bail, Context, Result};
 #[cfg(windows)]
 use nightowl::engine::Engine;
@@ -20,72 +18,10 @@ fn number(args: &[String], key: &str, default: u16) -> Result<u16> {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    #[cfg(windows)]
-    let graphical = args
-        .iter()
-        .all(|arg| matches!(arg.as_str(), "--demo" | "--no-animation"));
-    #[cfg(windows)]
-    prepare_console(&args, graphical);
     if let Err(error) = run(&args) {
         eprintln!("NightOwl: {error:#}");
-        #[cfg(windows)]
-        if graphical || !has_error_output() {
-            use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
-            let text: Vec<u16> = format!("NightOwl could not complete the operation:\n\n{error:#}")
-                .encode_utf16()
-                .chain(Some(0))
-                .collect();
-            let title: Vec<u16> = "NightOwl".encode_utf16().chain(Some(0)).collect();
-            unsafe {
-                MessageBoxW(
-                    std::ptr::null_mut(),
-                    text.as_ptr(),
-                    title.as_ptr(),
-                    MB_OK | MB_ICONERROR,
-                );
-            }
-        }
         std::process::exit(1);
     }
-}
-
-#[cfg(windows)]
-fn prepare_console(args: &[String], graphical: bool) {
-    use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
-    use windows_sys::Win32::System::Console::{
-        AllocConsole, AttachConsole, GetStdHandle, SetStdHandle, ATTACH_PARENT_PROCESS,
-        STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
-    };
-    let terminal = args.iter().any(|arg| arg == "--terminal");
-    if !graphical {
-        unsafe {
-            let handles = [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE]
-                .map(|id| (id, GetStdHandle(id)));
-            if handles
-                .iter()
-                .any(|(_, handle)| handle.is_null() || *handle == INVALID_HANDLE_VALUE)
-            {
-                if AttachConsole(ATTACH_PARENT_PROCESS) == 0 && terminal {
-                    AllocConsole();
-                }
-                for (id, handle) in handles {
-                    if !handle.is_null() && handle != INVALID_HANDLE_VALUE {
-                        SetStdHandle(id, handle);
-                    }
-                }
-            }
-        }
-    }
-}
-
-#[cfg(windows)]
-fn has_error_output() -> bool {
-    use windows_sys::Win32::{
-        Foundation::INVALID_HANDLE_VALUE,
-        System::Console::{GetStdHandle, STD_ERROR_HANDLE},
-    };
-    let handle = unsafe { GetStdHandle(STD_ERROR_HANDLE) };
-    !handle.is_null() && handle != INVALID_HANDLE_VALUE
 }
 
 fn run(args: &[String]) -> Result<()> {
@@ -104,7 +40,9 @@ fn run(args: &[String]) -> Result<()> {
                 "--frame",
                 "--version",
                 "--terminal",
-                "--owl-preview",
+                "--background",
+                "--stop-background",
+                "--resident-status",
             ]
             .contains(&arg.as_str())
         {
@@ -112,21 +50,20 @@ fn run(args: &[String]) -> Result<()> {
         }
     }
     if args.iter().any(|arg| arg == "--help" || arg == "-h") {
-        println!("NightOwl {}\n\nnightowl                 Open the Windows tuning window\nnightowl --no-animation  Open with a static owl\nnightowl --demo          Explore without Windows changes\nnightowl --terminal      Open the optional ASCII terminal interface\nnightowl --list          Print tweak IDs, effects and sources\nnightowl --scan          Print detected hardware as JSON\nnightowl --owl-preview owl.ppm  Save a pixel owl image (--frame 0)\nnightowl --preview       Print a deterministic ASCII frame\n  --width 132 --height 48 --frame 0\n\nThe window provides selection, review, apply, restore and animation pause.\nChanges only apply after reviewing your selection. Some choices require\nRun as administrator in the same Windows account.", env!("CARGO_PKG_VERSION"));
+        println!("NightOwl {}\n\nnightowl                 Open the Windows tuning terminal\nnightowl --no-animation  Start with a static owl\nnightowl --demo          Explore without changes\nnightowl --terminal      Alias for the default terminal interface\nnightowl --list          Print tweak IDs, effects and sources\nnightowl --scan          Print detected hardware as JSON\nnightowl --background    Run the tray companion\nnightowl --stop-background  Stop the companion and FPS capture\nnightowl --resident-status  Print companion status\nnightowl --preview       Print a deterministic ASCII frame\n  --width 132 --height 48 --frame 0\n\nF opens FPS, startup and background preferences. Q closes this terminal;\nthe tray companion stays running when enabled. Exit it from the tray menu.\nChanges only apply after reviewing your selection. Some choices require\nRun as administrator in the same Windows account.", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
     if args.iter().any(|arg| arg == "--version") {
         println!("NightOwl {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
-    if let Some(position) = args.iter().position(|arg| arg == "--owl-preview") {
-        let path = args
-            .get(position + 1)
-            .filter(|value| !value.starts_with('-'))
-            .context("--owl-preview requires an output .ppm path")?;
-        let tick = number(args, "--frame", 0)?;
-        nightowl::owl::write_ppm(std::path::Path::new(path), f64::from(tick) / 10.0)?;
-        return Ok(());
+    let companion_modes = ["--background", "--stop-background", "--resident-status"];
+    if args
+        .iter()
+        .any(|arg| companion_modes.contains(&arg.as_str()))
+        && args.len() != 1
+    {
+        bail!("Companion commands cannot be combined with other options; --demo never changes background preferences");
     }
     if args.iter().any(|arg| arg == "--preview") {
         let width = number(args, "--width", 132)?.clamp(20, 240);
@@ -150,14 +87,21 @@ fn run(args: &[String]) -> Result<()> {
         return Ok(());
     }
     if args.iter().any(|arg| arg == "--scan") {
-        if !cfg!(windows) {
-            bail!("Hardware discovery requires Windows; --demo and --preview work here");
-        }
         println!("{}", serde_json::to_string_pretty(&system::collect())?);
         return Ok(());
     }
     let animation = !args.iter().any(|arg| arg == "--no-animation");
     let demo = args.iter().any(|arg| arg == "--demo");
+    if args.iter().any(|arg| arg == "--background") {
+        return nightowl::resident::run();
+    }
+    if args.iter().any(|arg| arg == "--stop-background") {
+        return nightowl::resident::stop();
+    }
+    if args.iter().any(|arg| arg == "--resident-status") {
+        println!("{}", nightowl::resident::status());
+        return Ok(());
+    }
     #[cfg(windows)]
     {
         use nightowl::windows::NativeBackend;
@@ -170,11 +114,18 @@ fn run(args: &[String]) -> Result<()> {
                 system::data_directory()?,
             ))
         };
-        if args.iter().any(|arg| arg == "--terminal") {
-            ui::run(engine, catalog::all(), animation)
+        let _terminal_session = if !demo && std::io::IsTerminal::is_terminal(&std::io::stdout()) {
+            let Some(session) = nightowl::resident::terminal_session()? else {
+                return Ok(());
+            };
+            Some(session)
         } else {
-            nightowl::gui::run(engine, catalog::all(), animation)
+            None
+        };
+        if !demo && std::io::IsTerminal::is_terminal(&std::io::stdout()) {
+            nightowl::resident::ensure_running()?;
         }
+        ui::run(engine, catalog::all(), animation)
     }
     #[cfg(not(windows))]
     {
