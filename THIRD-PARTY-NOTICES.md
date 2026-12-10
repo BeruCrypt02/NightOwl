@@ -1,11 +1,5 @@
 # Third-party material
 
-## Pixel owl
-
-The default graphical interface's pixel owl and animation are original NightOwl
-artwork, drawn procedurally in Rust in `src/owl.rs` and covered by this project's
-MIT license.
-
 ## Terminal owl artwork
 
 The ASCII owl frames are generated from **Front view of a barn owl - Tyto alba -
@@ -28,4 +22,12 @@ with scripts/generate_terminal_owl.py. The photographer does not endorse NightOw
 
 Unslop by Damir Sokolovsky, https://x.com/heydamir, CC BY 4.0, informed restrained
 color, deliberate layout, clear copy and a product-specific visual signature.
+
+## PresentMon
+
+The optional FPS feature downloads the unmodified official PresentMon 2.6.1
+executable from GameTechDev/PresentMon after explicit activation. PresentMon is
+licensed under the MIT license; it is not bundled in NightOwl release archives.
+Its copyright and license are available at:
+https://github.com/GameTechDev/PresentMon/blob/v2.6.1/LICENSE.txt
 

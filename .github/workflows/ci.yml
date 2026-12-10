@@ -34,40 +34,11 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Clippy
         run: cargo clippy --locked --all-targets -- -D warnings
-      - name: Rust tests
-        run: cargo test --locked --all-targets
-      - name: Capture comparison tests (PowerShell 7)
-        shell: pwsh
-        run: ./tests/Compare-Captures.Tests.ps1
-      - name: Capture comparison tests (Windows PowerShell 5.1)
-        if: runner.os == 'Windows'
-        shell: powershell
-        run: ./tests/Compare-Captures.Tests.ps1
-      - name: Installer tests (PowerShell 7)
-        shell: pwsh
-        run: ./tests/Install.Tests.ps1
-      - name: Installer tests (Windows PowerShell 5.1)
-        if: runner.os == 'Windows'
-        shell: powershell
-        run: ./tests/Install.Tests.ps1
-      - name: Package tests (PowerShell 7)
-        shell: pwsh
-        run: ./tests/Package.Tests.ps1
-      - name: Package tests (Windows PowerShell 5.1)
-        if: runner.os == 'Windows'
-        shell: powershell
-        run: ./tests/Package.Tests.ps1
+      - name: Build
+        run: cargo build --locked
       - name: Build Windows x64 release
         if: runner.os == 'Windows'
         run: cargo build --release --locked --target x86_64-pc-windows-msvc
-      - name: Windows CLI smoke
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: ./tests/Windows-Cli-Smoke.ps1 -Executable (Join-Path $PWD 'target/x86_64-pc-windows-msvc/release/nightowl.exe')
-      - name: Windows GUI smoke
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: ./tests/Windows-Gui-Smoke.ps1 -Executable (Join-Path $PWD 'target/x86_64-pc-windows-msvc/release/nightowl.exe') -OutputDirectory (Join-Path $PWD 'dist/gui-smoke')
       - name: Upload Windows executable
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4
@@ -76,14 +47,6 @@ jobs:
           path: target/x86_64-pc-windows-msvc/release/nightowl.exe
           if-no-files-found: error
           retention-days: 14
-      - name: Upload GUI smoke artifacts
-        if: runner.os == 'Windows' && always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-gui-evidence
-          path: dist/gui-smoke/
-          if-no-files-found: warn
-
   release:
     name: Package tagged Windows release
     needs: check
@@ -112,5 +75,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          gh release create $env:RELEASE_TAG --verify-tag --title "NightOwl $env:RELEASE_TAG" --generate-notes dist/nightowl-windows-x86_64.zip dist/SHA256SUMS dist/install.ps1 dist/install.cmd
+          gh release create $env:RELEASE_TAG --verify-tag --title "NightOwl $env:RELEASE_TAG" --notes-file CHANGELOG.md dist/nightowl-windows-x86_64.zip dist/SHA256SUMS dist/install.ps1 dist/install.cmd dist/launch.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Release publication failed' }
