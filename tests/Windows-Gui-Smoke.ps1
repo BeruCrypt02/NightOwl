@@ -18,6 +18,8 @@ public static class NightOwlWindowProbe {
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
     [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr hwnd, ChildCallback callback, IntPtr state);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int count);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr hwnd, StringBuilder text, int count);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr hwnd, uint message, IntPtr wparam, StringBuilder lparam);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wparam, IntPtr lparam);
 }
 '@
@@ -39,16 +41,21 @@ try {
     $callback = [NightOwlWindowProbe+ChildCallback]{
         param($handle, $state)
         $buffer = New-Object Text.StringBuilder 1024
-        [void][NightOwlWindowProbe]::GetWindowText($handle, $buffer, $buffer.Capacity)
+        [void][NightOwlWindowProbe]::SendMessage($handle, 0x000D, [IntPtr]$buffer.Capacity, $buffer)
         if ($buffer.Length -gt 0) { $script:labels.Add($buffer.ToString()) }
         return $true
     }
     [void][NightOwlWindowProbe]::EnumChildWindows($window, $callback, [IntPtr]::Zero)
     $labels = ($script:labels -join "`n").Replace('&', '')
-    foreach ($name in @('Review', 'Restore', 'Hardware')) {
-        if ($labels -notmatch [regex]::Escape($name)) { throw "Native control is missing: $name" }
-    }
     [IO.File]::WriteAllText((Join-Path $OutputDirectory 'controls.txt'), $labels)
+    $missing = @('Review', 'Restore', 'Hardware') | Where-Object { $labels -notmatch [regex]::Escape($_) }
+    if ($missing) {
+        $title = New-Object Text.StringBuilder 1024
+        [void][NightOwlWindowProbe]::GetWindowText($window, $title, $title.Capacity)
+        $class = New-Object Text.StringBuilder 256
+        [void][NightOwlWindowProbe]::GetClassName($window, $class, $class.Capacity)
+        throw "Native controls missing: $($missing -join ', '); window '$title' class '$class'; controls: $labels"
+    }
 
     $rect = New-Object NightOwlWindowProbe+Rect
     if (-not [NightOwlWindowProbe]::GetWindowRect($window, [ref]$rect)) { throw 'Window bounds unavailable' }
