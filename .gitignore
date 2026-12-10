@@ -1,0 +1,9 @@
+/target/
+/dist/
+*.tmp
+recovery.dpapi
+recovery.next
+recovery.lock
+/docs/
+/.private/
+/captures/
