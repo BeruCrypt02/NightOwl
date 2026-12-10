@@ -45,6 +45,13 @@ def frame(width, phase):
     for y in range(height):
         row = "".join(ramp[min(len(ramp) - 1, round((image.getpixel((x, y)) / 255) ** 0.8 * (len(ramp) - 1)))] for x in range(width))
         rows.append(row)
+    center = round((605 - crop[0]) / (crop[2] - crop[0]) * width)
+    feet = "/|\\ /|\\" if width < 60 else "/|\\   /|\\"
+    rows[-1] = feet.center(width)
+    if width >= 60:
+        legs = " |     | "
+        rows[-2] = " " * (center - len(legs) // 2) + legs
+        rows[-2] = rows[-2].ljust(width)
     return "\n".join(rows) + "\n"
 
 
@@ -57,5 +64,7 @@ for width, label in ((80, "wide"), (44, "small")):
         (root / "assets" / f"owl-{label}-{state}.txt").write_text(text, encoding="ascii")
         outputs.append(text)
     assert len(set(outputs)) >= 3
+    assert len({text.splitlines()[-1] for text in outputs}) == 1
+    assert outputs[0].splitlines()[-1].count("/|\\") == 2
 
 print("Generated flapping ASCII owl frames from the credited CC0 photograph")
