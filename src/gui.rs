@@ -13,10 +13,7 @@ use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
-use windows_sys::Win32::UI::Controls::{
-    InitCommonControlsEx, SetScrollInfo, EM_SETLIMITTEXT, EM_SETSEL, ICC_STANDARD_CLASSES,
-    INITCOMMONCONTROLSEX,
-};
+use windows_sys::Win32::UI::Controls::{SetScrollInfo, EM_SETLIMITTEXT, EM_SETSEL};
 use windows_sys::Win32::UI::HiDpi::*;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, GetFocus, SetFocus};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
@@ -524,14 +521,6 @@ impl Window {
                 !instance.is_null(),
                 "Resolving the application instance: {}",
                 std::io::Error::last_os_error()
-            );
-            let controls = INITCOMMONCONTROLSEX {
-                dwSize: size_of::<INITCOMMONCONTROLSEX>() as u32,
-                dwICC: ICC_STANDARD_CLASSES,
-            };
-            ensure!(
-                InitCommonControlsEx(&controls) != 0,
-                "Initializing native Windows controls"
             );
             let mut work: RECT = zeroed();
             ensure!(
