@@ -1,13 +1,13 @@
 #Requires -Version 5.1
 [CmdletBinding()]
-param([string]$Version = 'v0.1.0')
+param([string]$Version = 'v0.1.1', [switch]$Launch)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 function Get-NightOwlReleaseBase([string]$ReleaseVersion) {
     if ($ReleaseVersion -cnotmatch '\Av(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z') {
-        throw 'Version must be a stable tag such as v0.1.0; latest and arbitrary URLs are not accepted.'
+        throw 'Version must be a stable tag such as v0.1.1; latest and arbitrary URLs are not accepted.'
     }
     $uri = [Uri]("https://github.com/BeruCrypt02/NightOwl/releases/download/$ReleaseVersion/")
     if ($uri.Scheme -cne 'https' -or $uri.Host -cne 'github.com' -or
@@ -50,7 +50,10 @@ function Export-NightOwlExecutable([string]$ArchivePath, [string]$Destination) {
     $created = $false
     try {
         $allowed = @('nightowl.exe', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'README.md',
-            'tools/', 'tools/Compare-Captures.ps1')
+            'tools/', 'tools/Compare-Captures.ps1', 'scripts/', 'scripts/Install-PresentMon.ps1', 'assets/',
+            'assets/owl-small-0.txt', 'assets/owl-small-1.txt', 'assets/owl-small-2.txt', 'assets/owl-small-3.txt',
+            'assets/owl-wide-0.txt', 'assets/owl-wide-1.txt', 'assets/owl-wide-2.txt', 'assets/owl-wide-3.txt',
+            'assets/terminal-preview.svg', 'THIRD-PARTY-NOTICES.md')
         $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
         $executable = $null
         $total = [long]0
@@ -92,8 +95,7 @@ function Export-NightOwlExecutable([string]$ArchivePath, [string]$Destination) {
     } finally { $zip.Dispose() }
 }
 
-function Install-NightOwl([string]$ReleaseVersion) {
-    $releaseBase = Get-NightOwlReleaseBase $ReleaseVersion
+function Get-NightOwlInstallRoot {
     if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT -or
         -not [Environment]::Is64BitProcess -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
         throw 'Use 64-bit PowerShell on x64 Windows.'
@@ -102,7 +104,28 @@ function Install-NightOwl([string]$ReleaseVersion) {
     if ([string]::IsNullOrWhiteSpace($local) -or -not [IO.Path]::IsPathRooted($local)) {
         throw 'LocalApplicationData is unavailable.'
     }
-    $root = Join-Path $local 'NightOwl'
+    return Join-Path $local 'NightOwl'
+}
+
+function Invoke-NightOwlExecutable([string]$Executable) {
+    $process = New-Object -TypeName System.Diagnostics.Process
+    $process.StartInfo.FileName = $Executable
+    $process.StartInfo.UseShellExecute = $false
+    try {
+        if (-not $process.Start()) { throw 'NightOwl could not start.' }
+        $process.WaitForExit()
+        $exitCode = $process.ExitCode
+    } finally { $process.Dispose() }
+    if ($exitCode -ne 0) {
+        $failure = [InvalidOperationException]::new("NightOwl exited with code $exitCode.")
+        $failure.Data['ExitCode'] = $exitCode
+        throw $failure
+    }
+}
+
+function Install-NightOwl([string]$ReleaseVersion, [switch]$Launch) {
+    $releaseBase = Get-NightOwlReleaseBase $ReleaseVersion
+    $root = Get-NightOwlInstallRoot
     $bin = Join-Path $root 'bin'
     foreach ($directory in @($root, $bin)) {
         if (Test-Path -LiteralPath $directory) {
@@ -113,9 +136,6 @@ function Install-NightOwl([string]$ReleaseVersion) {
         }
     }
     $destination = Join-Path $bin 'nightowl.exe'
-    if (Test-Path -LiteralPath $destination) {
-        throw 'nightowl.exe already exists. Close NightOwl, restore outstanding changes with that version, then move only bin\nightowl.exe aside before reinstalling. Keep all recovery files.'
-    }
     $temporary = Join-Path ([IO.Path]::GetTempPath()) ('nightowl-install-' + [Guid]::NewGuid().ToString('N'))
     $previousTls = [Net.ServicePointManager]::SecurityProtocol
     try {
@@ -127,10 +147,28 @@ function Install-NightOwl([string]$ReleaseVersion) {
         Invoke-WebRequest -Uri ($releaseBase + 'SHA256SUMS') -OutFile $manifestPath -UseBasicParsing -TimeoutSec 60
         if ((Get-Item -LiteralPath $manifestPath).Length -gt 64KB) { throw 'Checksum manifest is too large.' }
         Test-NightOwlArchiveHash $archivePath ([IO.File]::ReadAllText($manifestPath))
-        [IO.Directory]::CreateDirectory($bin) | Out-Null
-        Export-NightOwlExecutable $archivePath $destination
-        Write-Host "Installed NightOwl $ReleaseVersion to $destination"
-        Write-Host 'No tuning was applied. Recovery files were left untouched. Launch it yourself when ready.'
+        $payload = Join-Path $temporary 'nightowl.exe'
+        Export-NightOwlExecutable $archivePath $payload
+        if (Test-Path -LiteralPath $destination) {
+            $item = Get-Item -LiteralPath $destination -Force
+            if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw 'Installed nightowl.exe must be a regular file, never a link or reparse point.'
+            }
+            if ((Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash -cne
+                (Get-FileHash -LiteralPath $payload -Algorithm SHA256).Hash) {
+                throw 'A different nightowl.exe already exists. Close NightOwl, restore outstanding changes with that version, then move only bin\nightowl.exe aside before updating. Keep all recovery files.'
+            }
+            Write-Host "Verified existing NightOwl $ReleaseVersion at $destination"
+        } else {
+            [IO.Directory]::CreateDirectory($bin) | Out-Null
+            [IO.File]::Move($payload, $destination)
+            Write-Host "Installed NightOwl $ReleaseVersion to $destination"
+        }
+        if ($Launch) {
+            Invoke-NightOwlExecutable $destination
+        } else {
+            Write-Host 'No tuning was applied. Recovery files were left untouched. Run with -Launch when ready.'
+        }
     } finally {
         [Net.ServicePointManager]::SecurityProtocol = $previousTls
         if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Recurse -Force }
@@ -138,5 +176,5 @@ function Install-NightOwl([string]$ReleaseVersion) {
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
-    try { Install-NightOwl $Version } catch { Write-Error $_; exit 1 }
+    Install-NightOwl $Version -Launch:$Launch
 }
