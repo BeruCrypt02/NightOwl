@@ -44,7 +44,13 @@ try {
         Copy-Item -LiteralPath (Join-Path $project $name) -Destination (Join-Path $stage $name)
     }
     $archivePath = Join-Path $assets 'nightowl-windows-x86_64.zip'
-    [IO.Compression.ZipFile]::CreateFromDirectory($stage, $archivePath, [IO.Compression.CompressionLevel]::Optimal, $false)
+    $zip = [IO.Compression.ZipFile]::Open($archivePath, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($name in @('nightowl.exe', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'README.md', 'tools/Compare-Captures.ps1')) {
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                $zip, (Join-Path $stage $name), $name, [IO.Compression.CompressionLevel]::Optimal)
+        }
+    } finally { $zip.Dispose() }
     $checkedExecutable = Join-Path $temporary 'checked.exe'
     Export-NightOwlExecutable $archivePath $checkedExecutable
     if ((Get-FileHash -LiteralPath $checkedExecutable -Algorithm SHA256).Hash -cne
