@@ -59,7 +59,7 @@ try {
     Assert-Fails { Export-NightOwlExecutable $zip $exe } 'Refuse overwrite'
     Assert-True ([IO.File]::ReadAllText($exe) -ceq 'MZfixture') 'Preserve existing executable'
     $index = 0
-    foreach ($names in @(@('../nightowl.exe'), @('nightowl.exe', '../escape'), @('nightowl.exe', 'nightowl.exe'), @('NightOwl.exe'), @('README.md'), @('nightowl.exe', 'payload.dll'), @('nightowl.exe', 'tools/../escape'), @('nightowl.exe', 'docs/design.md'))) {
+    foreach ($names in @(@('../nightowl.exe'), @('nightowl.exe', '../escape'), @('nightowl.exe', 'nightowl.exe'), @('NightOwl.exe'), @('README.md'), @('nightowl.exe', 'payload.dll'), @('nightowl.exe', 'tools/../escape'), @('nightowl.exe', 'docs/private.md'))) {
         $badZip = Join-Path $scratch "bad-$index.zip"
         $badOutput = Join-Path $scratch "bad-$index.exe"
         New-FixtureZip $badZip $names
