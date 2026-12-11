@@ -17,7 +17,12 @@ pub use native::{ensure_running, run, status, stop, terminal_session};
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Preferences {
-    pub language: crate::i18n::Language,
+    #[serde(
+        rename = "language",
+        skip_serializing,
+        deserialize_with = "legacy_language"
+    )]
+    pub(crate) legacy_language: Option<()>,
     pub background: bool,
     pub autostart: bool,
     pub automatic_fps: bool,
@@ -34,7 +39,7 @@ pub struct Preferences {
 impl Default for Preferences {
     fn default() -> Self {
         Self {
-            language: crate::i18n::Language::English,
+            legacy_language: None,
             background: true,
             autostart: false,
             automatic_fps: false,
@@ -43,6 +48,12 @@ impl Default for Preferences {
             startup_command: None,
         }
     }
+}
+
+fn legacy_language<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<Option<()>, D::Error> {
+    String::deserialize(deserializer).map(|_| None)
 }
 
 fn legacy_animation<'de, D: serde::Deserializer<'de>>(

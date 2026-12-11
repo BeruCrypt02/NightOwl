@@ -14,7 +14,7 @@ preferences, a tray companion and an optional FPS overlay. No account or paid fe
 ## NightOwl 0.1.2
 
 All 110 settings, rounded terminal controls and current-state `.nightowl`
-backups, with English/Arabic support, editable hardware recommendations,
+backups, with an English interface, editable hardware recommendations,
 mouse-controlled Help, readable hardware cards and a centered photographed owl
 with a coordinated flight cycle. Existing `v0.1.0` and
 `v0.1.1` downloads retain their original contents.
@@ -46,14 +46,10 @@ session. After installing from CMD, open a new CMD window for the saved PATH.
 The installer preserves other PATH entries and recovery files. A different
 existing executable requires the restore/update steps below.
 
-## Language and recommendations
+## Recommendations
 
-Use **Language** on Home or **F2** to switch between English and Arabic. Arabic
-uses connected letters and bidirectional line layout; setting names, effects,
-cautions, Help and confirmations are translated. Technical identifiers and raw
-hardware/provider output keep their original values. Windows saves your language
-choice; preview mode changes it only for the current session. Use a terminal font
-with Arabic glyphs, such as the font fallback available in Windows Terminal.
+The interface uses English. Older saved language preferences are ignored;
+other preferences and recovery data are retained.
 
 Choose **Recommended** to read the available hardware facts and a conservative
 checklist. Every suggestion explains why it was offered and what it changes.
@@ -96,7 +92,7 @@ launched. It does not elevate or apply tweaks automatically.
 Prefer a manual download? Get `nightowl-windows-x86_64.zip` and `SHA256SUMS` from
 [the pinned v0.1.2 release](https://github.com/BeruCrypt02/NightOwl/releases/tag/v0.1.2),
 verify the archive hash, extract to a new folder and run `nightowl.exe`. The
-`v0.1.2` assets include the command installer, languages and recommendations;
+`v0.1.2` assets include the command installer and recommendations;
 `v0.1.0` and `v0.1.1` retain their original contents.
 
 Requires **x64 Windows 10 build 17763+ or Windows 11**. Releases are unsigned.

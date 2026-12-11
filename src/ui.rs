@@ -1,6 +1,5 @@
 use crate::{
     engine::{BackupInfo, BackupPlan, Engine, OperationEvent, OperationPhase},
-    i18n::{self, Language},
     model::{
         Backend, Category, Hive, Operation, PlanRow, PlanStatus, RegistryValue, Risk, Snapshot,
         Tweak,
@@ -138,7 +137,6 @@ enum Control {
     Stay,
     ConfirmExit,
     CloseOperation,
-    Language,
     Recommendation(usize),
 }
 
@@ -149,7 +147,6 @@ enum SettingAction {
     Autostart(bool),
     Background(bool),
     AddGame(String),
-    Language(Language),
 }
 
 #[derive(Debug)]
@@ -205,7 +202,6 @@ pub struct App {
     exit_prompt: bool,
     exit_selected: bool,
     help_topic: usize,
-    language: Language,
     recommendations: RecommendationPlan,
     recommendations_seeded: bool,
     detail_origin: Page,
@@ -260,7 +256,6 @@ impl App {
             exit_prompt: false,
             exit_selected: false,
             help_topic: 0,
-            language: Language::English,
             recommendations,
             recommendations_seeded: false,
             detail_origin: Page::Browse,
@@ -268,7 +263,6 @@ impl App {
     }
 
     fn visible(&self) -> Vec<&Tweak> {
-        let _language = i18n::enter(self.language);
         let query = self.query.to_lowercase();
         self.catalog
             .iter()
@@ -280,16 +274,13 @@ impl App {
                     return self.selected_only || item.category == Category::ALL[self.category];
                 }
                 format!(
-                    "{} {} {} {} {} {} {} {} {}",
+                    "{} {} {} {} {} {}",
                     item.id,
                     item.name,
                     item.category.label(),
                     item.description,
                     item.caution,
-                    target(&item.operation),
-                    i18n::translate(item.name),
-                    i18n::translate(item.description),
-                    i18n::translate(item.category.label())
+                    target(&item.operation)
                 )
                 .to_lowercase()
                 .contains(&query)
@@ -440,9 +431,6 @@ impl App {
             && matches!(key.code, KeyCode::Char('q' | 'Q' | 'c' | 'C'))
         {
             return self.request_exit();
-        }
-        if key.code == KeyCode::F(2) {
-            return self.activate(Control::Language);
         }
         if let Some(action) = self.help_key(key.code) {
             return action;
@@ -702,18 +690,6 @@ impl App {
                 self.scroll = 0;
                 self.toggle();
             }
-            Control::Language => {
-                let next = self.language.next();
-                if self.demo {
-                    self.change_language(next);
-                    self.hint = "Preview: language changes only for this session.".into();
-                } else if self.preferences_ready && !self.settings_busy && !self.operation_busy {
-                    return self.setting(SettingAction::Language(next));
-                } else {
-                    self.hint =
-                        "Wait for preferences to finish loading before changing language.".into();
-                }
-            }
             Control::ReviewRow(index) => {
                 self.cursor = index;
                 self.scroll = 0;
@@ -917,13 +893,6 @@ impl App {
     }
 
     fn buttons(&mut self, frame: &mut Frame, area: Rect, controls: &[(String, Control)]) {
-        let mut controls: Vec<_> = controls
-            .iter()
-            .map(|(label, control)| (i18n::line(label), *control))
-            .collect();
-        if i18n::rtl() {
-            controls.reverse();
-        }
         let widths: Vec<u16> = controls
             .iter()
             .map(|(label, _)| (Line::from(label.as_str()).width() as u16 + 4).min(area.width))
@@ -1038,7 +1007,6 @@ impl App {
                 ("Explore tweaks".into(), Control::Go(Page::Browse)),
                 ("Recommended".into(), Control::Go(Page::Recommended)),
                 ("Backups".into(), Control::Go(Page::Backups)),
-                ("Language / F2".into(), Control::Language),
                 ("Exit".into(), Control::Quit),
             ],
             Page::Browse => vec![
@@ -1157,14 +1125,13 @@ impl App {
             Page::Info => "Arrows select / Enter details / U refresh",
             Page::HardwareDetails => "Esc back / PgUp PgDn scroll / U refresh",
             Page::Help => "Click topics / Wheel scrolls / Left Right topics",
-            Page::Recommended => "Space select / D details / Enter review / F2 language",
+            Page::Recommended => "Space select / D details / Enter review",
             _ => "Scroll for more. Keyboard controls are in Help.",
         };
         control_lines(&[hint], width)
     }
 
     pub fn draw(&mut self, frame: &mut Frame) {
-        let _language = i18n::enter(self.language);
         if self.page == Page::Recommended {
             self.seed_recommendations();
         }
@@ -1218,17 +1185,11 @@ impl App {
                         format!(" NightOwl {}", env!("CARGO_PKG_VERSION")),
                         Style::default().fg(FOREGROUND).add_modifier(Modifier::BOLD),
                     ),
-                    Span::styled(
-                        format!("   {}", i18n::line(status)),
-                        Style::default().fg(MUTED),
-                    ),
-                    Span::styled(
-                        format!("  ● {}", i18n::line(indicator)),
-                        Style::default().fg(color),
-                    ),
+                    Span::styled(format!("   {status}"), Style::default().fg(MUTED)),
+                    Span::styled(format!("  ● {indicator}"), Style::default().fg(color)),
                 ]),
-                Line::from(i18n::line(
-                    &if self.scanning || self.settings_busy || self.operation_busy {
+                Line::from(
+                    if self.scanning || self.settings_busy || self.operation_busy {
                         if self.scanning {
                             " Reading installed hardware...".to_owned()
                         } else {
@@ -1239,7 +1200,7 @@ impl App {
                     } else {
                         format!(" {}", self.hint)
                     },
-                )),
+                ),
             ])
             .style(Style::default().fg(MUTED)),
             rows[0],
@@ -1305,19 +1266,18 @@ impl App {
         }
         frame.render_widget(
             Paragraph::new(vec![
-                Line::from(i18n::line("Make Windows feel like yours."))
+                Line::from("Make Windows feel like yours.")
                     .style(Style::default().fg(FOREGROUND).add_modifier(Modifier::BOLD)),
-                Line::from(i18n::line("Select  >  Review  >  Apply"))
-                    .style(Style::default().fg(MUTED)),
+                Line::from("Select  >  Review  >  Apply").style(Style::default().fg(MUTED)),
                 Line::from(""),
-                Line::from(i18n::line(&if self.selected.is_empty() {
+                Line::from(if self.selected.is_empty() {
                     format!(
                         "{} settings to explore. Start with a quick setup.",
                         self.catalog.len()
                     )
                 } else {
                     format!("{} selected. Ready for your review.", self.selected.len())
-                }))
+                })
                 .style(Style::default().fg(ACCENT)),
             ])
             .alignment(Alignment::Center),
@@ -1326,7 +1286,6 @@ impl App {
     }
 
     fn update_preferences(&mut self, preferences: Preferences) {
-        self.change_language(preferences.language);
         if preferences
             .games
             .iter()
@@ -1336,14 +1295,6 @@ impl App {
         }
         self.preferences = preferences;
         self.preferences_ready = true;
-    }
-
-    fn change_language(&mut self, language: Language) {
-        if self.language != language {
-            self.language = language;
-            self.scroll = 0;
-            self.hardware.invalidate_language();
-        }
     }
 
     fn advance_animation(&mut self, elapsed: Duration) -> bool {
@@ -1403,13 +1354,13 @@ impl App {
             format!("Search: {}", self.query)
         };
         frame.render_widget(
-            Paragraph::new(i18n::line(&heading))
-                .alignment(text_alignment())
+            Paragraph::new(heading)
+                .alignment(Alignment::Left)
                 .style(Style::default().fg(ACCENT)),
             Rect::new(rows[0].x, rows[0].y, rows[0].width, 1),
         );
         if self.searching || !self.query.is_empty() {
-            frame.render_widget(Paragraph::new(i18n::line("Search: ")), rows[0]);
+            frame.render_widget(Paragraph::new("Search: "), rows[0]);
             input_text(
                 frame,
                 Rect::new(rows[0].x + 8, rows[0].y, rows[0].width.saturating_sub(8), 1),
@@ -1460,7 +1411,7 @@ impl App {
                     .filter(|tweak| tweak.category == *category && self.selected.contains(tweak.id))
                     .count();
                 ListItem::new(
-                    Line::from(i18n::line(&format!(
+                    Line::from(format!(
                         "{}{}",
                         if *category == Category::Background {
                             "Memory & tasks"
@@ -1472,8 +1423,8 @@ impl App {
                         } else {
                             String::new()
                         }
-                    )))
-                    .alignment(text_alignment()),
+                    ))
+                    .alignment(Alignment::Left),
                 )
                 .style(if index == self.category && !self.selected_only {
                     Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)
@@ -1508,21 +1459,18 @@ impl App {
             .iter()
             .map(|tweak| {
                 let selected = self.selected.contains(tweak.id);
-                let mut spans = vec![
+                let spans = vec![
                     Span::styled(
                         if selected { "[✓] " } else { "[ ] " },
                         Style::default().fg(if selected { ACCENT } else { MUTED }),
                     ),
                     Span::raw(format!(
                         "{}{}",
-                        i18n::line(tweak.name),
+                        tweak.name,
                         if tweak.admin && !self.admin { " *" } else { "" }
                     )),
                 ];
-                if i18n::rtl() {
-                    spans.reverse();
-                }
-                ListItem::new(Line::from(spans).alignment(text_alignment()))
+                ListItem::new(Line::from(spans))
             })
             .collect();
         let description = if let Some(tweak) = visible.get(self.cursor) {
@@ -1560,11 +1508,11 @@ impl App {
         self.list_targets(panel("").inner(list), state.offset(), count, Control::Tweak);
         if count == 0 {
             frame.render_widget(
-                Paragraph::new(i18n::line(if self.selected_only {
+                Paragraph::new(if self.selected_only {
                     "No selected settings"
                 } else {
                     "No matching settings"
-                }))
+                })
                 .style(Style::default().fg(MUTED)),
                 panel("").inner(list),
             );
@@ -1588,9 +1536,9 @@ impl App {
         let unavailable = self.plan.len() - ready - already;
         let rows = Layout::vertical([Constraint::Length(1), Constraint::Min(3)]).split(area);
         frame.render_widget(
-            Paragraph::new(i18n::line(&format!(
+            Paragraph::new(format!(
                 "{ready} ready / {already} already set / {unavailable} unavailable"
-            )))
+            ))
             .style(Style::default().fg(ACCENT)),
             rows[0],
         );
@@ -1617,13 +1565,10 @@ impl App {
                 };
                 ListItem::new(
                     Line::from(vec![
-                        Span::styled(
-                            format!("{} ", i18n::line(label)),
-                            Style::default().fg(color),
-                        ),
-                        Span::raw(i18n::line(row.tweak.name)),
+                        Span::styled(format!("{label} "), Style::default().fg(color)),
+                        Span::raw(row.tweak.name),
                     ])
-                    .alignment(text_alignment()),
+                    .alignment(Alignment::Left),
                 )
             })
             .collect();
@@ -1676,9 +1621,7 @@ impl App {
         let mut state = ListState::default().with_selected(Some(self.tool));
         let items: Vec<_> = system::GUIDES
             .iter()
-            .map(|(name, _)| {
-                ListItem::new(Line::from(i18n::line(name)).alignment(text_alignment()))
-            })
+            .map(|(name, _)| ListItem::new(Line::from((*name).to_owned())))
             .collect();
         let count = items.len();
         frame.render_stateful_widget(
@@ -1900,53 +1843,68 @@ fn details_text(tweak: &Tweak, row: Option<&PlanRow>, demo: bool) -> String {
         .and_then(|row| row.after.as_ref())
         .map(snapshot)
         .unwrap_or_else(|| desired(&tweak.operation));
-    let after = i18n::translate(&after);
     let status = row
-        .map(|row| format!("\n{}", i18n::translate(&plan_status(&row.status))))
+        .map(|row| format!("\n{}", plan_status(&row.status)))
         .unwrap_or_default();
     format!(
-        "{}\n{}: {}\n{}: {after}{status}\n\n{} / {}\n\n{}\n\n{}\n\n{}: {}\n\n{}{}{}: {}\nID: {}",
-        i18n::translate(tweak.name),
-        i18n::translate("Current"),
-        i18n::translate(&current),
-        i18n::translate("Desired"),
-        i18n::translate(tweak.category.label()),
-        i18n::translate(tweak.risk.label()),
-        i18n::translate(tweak.description),
-        i18n::translate(tweak.caution),
-        i18n::translate("Target"),
-        i18n::translate(&target(&tweak.operation)),
+        "{}\nCurrent: {current}\nDesired: {after}{status}\n\n{} / {}\n\n{}\n\n{}\n\nTarget: {}\n\n{}{}Source: {}\nID: {}",
+        tweak.name,
+        tweak.category.label(),
+        tweak.risk.label(),
+        tweak.description,
+        tweak.caution,
+        target(&tweak.operation),
         if tweak.admin {
-            format!("{}\n", i18n::translate("Requires administrator."))
+            "Requires administrator.\n".to_owned()
         } else {
             String::new()
         },
         if tweak.restart {
-            format!(
-                "{}\n",
-                i18n::translate(
-                    "Restart the affected app, sign out or restart Windows as required."
-                )
-            )
+            "Restart the affected app, sign out or restart Windows as required.\n".to_owned()
         } else {
             String::new()
         },
-        i18n::translate("Source"),
         tweak.source,
         tweak.id
     )
 }
 
 fn wrap_words(text: &str, width: usize) -> Vec<String> {
-    i18n::wrap(text, width)
+    let width = width.max(1);
+    let mut lines = Vec::new();
+    for source in text.split('\n') {
+        let mut current = String::new();
+        for word in source.split_whitespace() {
+            if !current.is_empty()
+                && Line::from(current.as_str()).width() + 1 + Line::from(word).width() > width
+            {
+                lines.push(std::mem::take(&mut current));
+            }
+            if !current.is_empty() {
+                current.push(' ');
+            }
+            let word = Line::from(word);
+            for grapheme in word.styled_graphemes(Style::default()) {
+                if !current.is_empty()
+                    && Line::from(current.as_str()).width() + Line::from(grapheme.symbol).width()
+                        > width
+                {
+                    lines.push(std::mem::take(&mut current));
+                }
+                current.push_str(grapheme.symbol);
+            }
+        }
+        lines.push(current);
+    }
+    lines
 }
 
 fn input_text(frame: &mut Frame, area: Rect, text: &str, editing: bool) {
     if area.is_empty() {
         return;
     }
-    let (text, cursor) = i18n::input_line(text);
-    let width = Line::from(text.as_str()).width();
+    let width = Line::from(text).width();
+    let cursor = width;
     let visible = usize::from(area.width.saturating_sub(1));
     let offset = width.saturating_sub(visible).min(cursor);
     frame.render_widget(Paragraph::new(text).scroll((0, offset as u16)), area);
@@ -1964,15 +1922,8 @@ fn button_height(controls: &[(String, Control)], width: u16) -> u16 {
     }
     let mut rows = 1;
     let mut used = 0;
-    let mut labels: Vec<_> = controls
-        .iter()
-        .map(|(label, _)| i18n::line(label))
-        .collect();
-    if i18n::rtl() {
-        labels.reverse();
-    }
-    for label in labels {
-        let needed = (Line::from(label).width() as u16 + 4).min(width);
+    for (label, _) in controls {
+        let needed = (Line::from(label.as_str()).width() as u16 + 4).min(width);
         if used > 0 && used + needed > width {
             rows += 1;
             used = 0;
@@ -2009,18 +1960,10 @@ fn scroll_text(frame: &mut Frame, area: Rect, title: &str, text: &str, scroll: &
     frame.render_widget(
         Paragraph::new(lines.join("\n"))
             .block(panel(&title))
-            .alignment(text_alignment())
+            .alignment(Alignment::Left)
             .scroll((*scroll, 0)),
         area,
     );
-}
-
-fn text_alignment() -> Alignment {
-    if i18n::rtl() {
-        Alignment::Right
-    } else {
-        Alignment::Left
-    }
 }
 
 fn panel(title: &str) -> Block<'static> {
@@ -2028,8 +1971,8 @@ fn panel(title: &str) -> Block<'static> {
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(Style::default().fg(EDGE))
-        .title(i18n::line(title))
-        .title_alignment(text_alignment())
+        .title(title.to_owned())
+        .title_alignment(Alignment::Left)
 }
 
 pub fn centered(area: Rect, width: u16, height: u16) -> Rect {
@@ -2131,12 +2074,6 @@ fn update_settings(action: SettingAction) -> SettingsResult {
             SettingAction::AutomaticFps(enabled) => resident::set_automatic_fps(enabled)?,
             SettingAction::Autostart(enabled) => resident::set_autostart(enabled)?,
             SettingAction::Background(enabled) => resident::set_background(enabled)?,
-            SettingAction::Language(language) => {
-                Preferences::update(|preferences| {
-                    preferences.language = language;
-                    Ok(())
-                })?;
-            }
             SettingAction::AddGame(name) => {
                 anyhow::ensure!(
                     resident::valid_game(&name),

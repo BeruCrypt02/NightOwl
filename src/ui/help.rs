@@ -15,7 +15,6 @@ const TOPICS: [HelpTopic; 8] = [
             ("Recover before another batch", "Backups saves supported current settings. Undo last restores originals from the previous operation. Keep recovery data until restoration is verified."),
             ("Explore the other pages", "Hardware reads local component information. FPS controls the optional capture and visible tray companion. Keyboard lists shortcuts; Limits & safety explains platform and performance limits."),
             ("Recommended", "Recommended reads observed hardware and selects optional preferences for review. Read each reason and effect, uncheck anything, then choose Review. It does not apply changes or promise higher FPS."),
-            ("Language / F2", "Use Language on Home or F2 to switch between English and Arabic. Windows saves the choice. Preview changes language only for the current session. Hardware/provider identifiers and exact values stay unchanged."),
         ],
         keys: &[
             ("B", "Open Tweaks."),
@@ -108,7 +107,7 @@ const TOPICS: [HelpTopic; 8] = [
             ("1 / 2 / 3", "Select a setup in Tweaks or Setups."),
             ("1-8", "Open a Help topic while in Help."),
             ("Q / Ctrl+Q", "Request exit; confirm Stay or Exit."),
-            ("F2 / N", "Switch language / open Recommended."),
+            ("N", "Open Recommended."),
         ],
     },
     HelpTopic {
@@ -146,14 +145,7 @@ impl App {
                 .spacing(1)
                 .split(area);
             let items = TOPICS.iter().enumerate().map(|(index, topic)| {
-                ListItem::new(
-                    Line::from(i18n::line(&format!(
-                        "{}  {}",
-                        index + 1,
-                        i18n::translate(topic.title)
-                    )))
-                    .alignment(text_alignment()),
-                )
+                ListItem::new(Line::from(format!("{}  {}", index + 1, topic.title)))
             });
             let block = panel("Topics");
             let inner = block.inner(columns[0]);
@@ -205,9 +197,9 @@ impl App {
             };
             lines.push(Line::styled(
                 if status_color.is_some() {
-                    format!("● {}", i18n::line(heading))
+                    format!("● {heading}")
                 } else {
-                    i18n::line(heading)
+                    (*heading).to_owned()
                 },
                 Style::default()
                     .fg(status_color.unwrap_or(ACCENT))
@@ -222,7 +214,7 @@ impl App {
         if !topic.keys.is_empty() {
             lines.push(Line::default());
             lines.push(Line::styled(
-                i18n::line("Keys"),
+                "Keys",
                 Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
             ));
             let key_width = 16.min(usize::from(inner.width) / 2);
@@ -260,7 +252,7 @@ impl App {
         frame.render_widget(
             Paragraph::new(lines)
                 .block(panel(&title))
-                .alignment(text_alignment())
+                .alignment(Alignment::Left)
                 .scroll((self.scroll, 0)),
             article,
         );

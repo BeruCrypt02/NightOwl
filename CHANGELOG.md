@@ -3,7 +3,7 @@
 ## 0.1.2
 
 - One-command PowerShell/CMD bootstrap and a persistent per-user `nightowl` command.
-- English/Arabic selection with connected Arabic letters and bidirectional terminal layout.
+- English-only interface; removed the language switch and Arabic rendering dependencies. Existing preferences remain readable.
 - Hardware recommendations with factual reasons, editable selections and the existing review/apply checks.
 - The v0.1.2 assets are refreshed for these additions; v0.1.0 and v0.1.1 remain unchanged.
 

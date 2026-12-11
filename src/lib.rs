@@ -2,7 +2,6 @@ pub mod catalog;
 pub mod dialogs;
 pub mod engine;
 pub mod fps;
-pub mod i18n;
 pub mod model;
 pub mod power;
 pub mod recommend;

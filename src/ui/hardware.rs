@@ -14,10 +14,6 @@ pub(super) struct HardwareView {
 }
 
 impl HardwareView {
-    pub(super) fn invalidate_language(&mut self) {
-        self.summary_width = 0;
-        self.detail_key = None;
-    }
     pub(super) fn new(info: SystemInfo) -> Self {
         let mut cards = info.sections;
         if cards.is_empty() {
@@ -196,19 +192,16 @@ impl App {
             Paragraph::new(vec![
                 Line::from(vec![
                     Span::styled(
-                        i18n::line("Hardware"),
+                        "Hardware",
                         Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
                     ),
                     Span::styled(
-                        i18n::line(&format!(
-                            "  {} sections / {status}{range}",
-                            hardware.cards.len()
-                        )),
+                        format!("  {} sections / {status}{range}", hardware.cards.len()),
                         Style::default().fg(MUTED),
                     ),
                 ]),
                 Line::styled(
-                    i18n::line("Click a card for details / Scroll to explore"),
+                    "Click a card for details / Scroll to explore",
                     Style::default().fg(MUTED),
                 ),
             ]),
@@ -253,8 +246,7 @@ impl App {
             let content = Rect::new(inner.x + 1, inner.y, summary_width, inner.height);
             if !content.is_empty() {
                 frame.render_widget(
-                    Paragraph::new(i18n::line(&card.name))
-                        .alignment(text_alignment())
+                    Paragraph::new(card.name.as_str())
                         .style(Style::default().fg(color).add_modifier(Modifier::BOLD)),
                     Rect::new(content.x, content.y, content.width, 1),
                 );
@@ -271,17 +263,13 @@ impl App {
                     })
                     .collect();
                 frame.render_widget(
-                    Paragraph::new(lines).alignment(text_alignment()),
+                    Paragraph::new(lines),
                     Rect::new(content.x, content.y + 1, content.width, body),
                 );
                 if content.height >= 2 {
                     frame.render_widget(
-                        Paragraph::new(i18n::line(&format!(
-                            "{} readings / Open details →",
-                            card.entries.len()
-                        )))
-                        .alignment(text_alignment())
-                        .style(Style::default().fg(if selected { ACCENT } else { MUTED })),
+                        Paragraph::new(format!("{} readings / Open details →", card.entries.len()))
+                            .style(Style::default().fg(if selected { ACCENT } else { MUTED })),
                         Rect::new(content.x, content.bottom() - 1, content.width, 1),
                     );
                 }
@@ -325,6 +313,6 @@ impl App {
             .take(usize::from(inner.height))
             .map(|line| Line::from(line.as_str()))
             .collect();
-        frame.render_widget(Paragraph::new(lines).alignment(text_alignment()), inner);
+        frame.render_widget(Paragraph::new(lines), inner);
     }
 }

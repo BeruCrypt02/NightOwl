@@ -58,19 +58,17 @@ impl App {
         frame.render_widget(
             Paragraph::new(vec![
                 Line::styled(
-                    i18n::line(&format!(
+                    format!(
                         "Recommended / {} suggestions / {} selected",
                         self.recommendations.items.len(),
                         self.selected.len()
-                    )),
+                    ),
                     Style::default().fg(ACCENT),
                 ),
-                Line::from(i18n::line(memory)),
-                Line::from(i18n::line(
-                    "Uncheck anything. Details explains why. Review checks availability.",
-                )),
+                Line::from(memory),
+                Line::from("Uncheck anything. Details explains why. Review checks availability."),
             ])
-            .alignment(text_alignment()),
+            .alignment(Alignment::Left),
             rows[0],
         );
         let (list, details) = if rows[1].width >= 88 && rows[1].height >= 8 {
@@ -93,19 +91,11 @@ impl App {
                 } else {
                     "[ ] "
                 };
-                let name = i18n::line(tweak.name);
-                let spans = if i18n::rtl() {
-                    vec![
-                        Span::raw(name),
-                        Span::styled(check, Style::default().fg(ACCENT)),
-                    ]
-                } else {
-                    vec![
-                        Span::styled(check, Style::default().fg(ACCENT)),
-                        Span::raw(name),
-                    ]
-                };
-                Some(ListItem::new(Line::from(spans).alignment(text_alignment())))
+                let spans = vec![
+                    Span::styled(check, Style::default().fg(ACCENT)),
+                    Span::raw(tweak.name),
+                ];
+                Some(ListItem::new(Line::from(spans)))
             })
             .collect();
         let mut state = ListState::default().with_selected(if items.is_empty() {
@@ -129,7 +119,7 @@ impl App {
             Control::Recommendation,
         );
         if count == 0 {
-            frame.render_widget(Paragraph::new(wrap_words("No supported suggestions are available. Explore Tweaks and review any manual choices.", panel("").inner(list).width as usize).join("\n")).alignment(text_alignment()), panel("").inner(list));
+            frame.render_widget(Paragraph::new(wrap_words("No supported suggestions are available. Explore Tweaks and review any manual choices.", panel("").inner(list).width as usize).join("\n")), panel("").inner(list));
         }
         if !details.is_empty() {
             let text = self

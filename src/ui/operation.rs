@@ -169,7 +169,7 @@ impl App {
                 Paragraph::new(
                     vec![
                         Line::styled(
-                            i18n::line("⚠  Confirm exit"),
+                            "⚠  Confirm exit",
                             Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
                         ),
                         Line::from(""),
@@ -182,7 +182,7 @@ impl App {
                     )
                     .collect::<Vec<_>>(),
                 )
-                .alignment(text_alignment()),
+                .alignment(Alignment::Left),
                 rows[0],
             );
             self.buttons(
@@ -255,7 +255,7 @@ impl App {
             }
             None => {
                 if let Some(event) = &view.current {
-                    let state = i18n::translate(phase_label(event.phase));
+                    let state = phase_label(event.phase);
                     add(
                         format!("{state} / {} of {} verified", event.completed, event.total),
                         ACCENT,
@@ -277,10 +277,7 @@ impl App {
             if let Some(row) = view.rows.iter().find(|row| row.tweak.id == event.id) {
                 add(row.tweak.name.into(), FOREGROUND);
                 add(target(&row.tweak.operation), MUTED);
-                add(
-                    format!("Value: {}", i18n::translate(&snapshot(&event.value))),
-                    FOREGROUND,
-                );
+                add(format!("Value: {}", snapshot(&event.value)), FOREGROUND);
                 add(String::new(), FOREGROUND);
             }
         }
@@ -303,21 +300,14 @@ impl App {
                 None if row.status != PlanStatus::Change => ("Skipped", MUTED),
                 None => ("Waiting", MUTED),
             };
-            add(
-                format!(
-                    "{}  {}",
-                    i18n::translate(state),
-                    i18n::translate(row.tweak.name)
-                ),
-                color,
-            );
+            add(format!("{state}  {}", row.tweak.name), color);
         }
         view.scroll = view
             .scroll
             .min(lines.len().saturating_sub(usize::from(rows[0].height)) as u16);
         frame.render_widget(
             Paragraph::new(lines)
-                .alignment(text_alignment())
+                .alignment(Alignment::Left)
                 .scroll((view.scroll, 0)),
             rows[0],
         );
@@ -325,7 +315,7 @@ impl App {
             self.buttons(frame, rows[1], &[("Done".into(), Control::CloseOperation)]);
         } else {
             frame.render_widget(
-                Paragraph::new(i18n::line("● Working / PgUp PgDn scroll"))
+                Paragraph::new("● Working / PgUp PgDn scroll")
                     .alignment(Alignment::Center)
                     .style(Style::default().fg(ACCENT)),
                 rows[1],
