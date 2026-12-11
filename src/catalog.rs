@@ -1,8 +1,9 @@
 use crate::model::{Category, Hive, Operation, RegistryValue, Risk, Tweak};
 use crate::power;
 
-const EVA: &str =
-    "https://github.com/EvaAsu/EvaAsu/blob/baab3937c7f12997865b7ad51c0260b5564bbb6b/EvaAsu.ps1";
+mod expanded;
+
+const EVA: &str = "https://learn.microsoft.com/en-us/windows/configuration/";
 const EDGE: &str = "https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/";
 const CHROME: &str = "https://chromeenterprise.google/policies/";
 const POWER: &str = "https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/powercfg-command-line-options";
@@ -24,6 +25,28 @@ fn reg(
     value: RegistryValue,
     source: &'static str,
 ) -> Tweak {
+    let source = if source == EVA {
+        match id {
+            "game-mode-auto" | "game-mode-allow" => "https://support.xbox.com/en-US/help/games-apps/game-setup-and-play/use-game-mode-gaming-on-pc",
+            "window-animations" | "window-drag" | "menu-delay" | "taskbar-animations" => "https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-systemparametersinfow",
+            "capture-user" | "capture-app" => "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-applicationmanagement#allowgamedvr",
+            "dark-apps" | "dark-system" => "https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/ui/apply-windows-themes",
+            "file-extensions" | "explorer-this-pc" | "explorer-compact" => "https://learn.microsoft.com/en-us/windows/win32/api/shlobj_core/ns-shlobj_core-shellstatea",
+            "taskbar-left" | "taskbar-search-off" | "task-view-off" => "https://learn.microsoft.com/en-us/windows/configuration/taskbar/",
+            "widgets-off" => "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-newsandinterests#allownewsandinterests",
+            "uwp-background" => "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-privacy#letappsruninbackground",
+            "advertising-id" => "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-privacy#disableadvertisingid",
+            "start-suggestions" | "silent-apps" => "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-experience#allowwindowsconsumerfeatures",
+            "windows-tips" => "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-experience#allowwindowstips",
+            "search-highlights" => "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-search#allowsearchhighlights",
+            "activity-publish" => "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-privacy#publishuseractivities",
+            "activity-upload" => "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-privacy#uploaduseractivities",
+            "activity-feed" => "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-privacy#enableactivityfeed",
+            _ => "https://learn.microsoft.com/en-us/windows/privacy/manage-connections-from-windows-operating-system-components-to-microsoft-services",
+        }
+    } else {
+        source
+    };
     Tweak {
         id,
         name,
@@ -98,6 +121,7 @@ pub fn all() -> Vec<Tweak> {
         reg("spotlight-third-party-off", "Hide third-party Spotlight suggestions", Privacy, "Prevent third-party app and content suggestions in Windows Spotlight features for this user.", "Windows Pro, Enterprise, Education or IoT Enterprise only; unavailable on Home. Microsoft suggestions can remain. Does not uninstall suggested apps already on the PC.", Normal, User, r"Software\Policies\Microsoft\Windows\CloudContent", "DisableThirdPartySuggestions", d(1), "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-experience#allowthirdpartysuggestionsinwindowsspotlight"),
         reg("settings-suggestions-off", "Hide promotional Settings suggestions", Desktop, "Turn off Windows Spotlight suggestions in the Settings app for this user.", "Windows Enterprise, Education or IoT Enterprise only; unavailable on Pro and Home. Removes feature-discovery suggestions in Settings; other Windows recommendations are separate.", Normal, User, r"Software\Policies\Microsoft\Windows\CloudContent", "DisableWindowsSpotlightOnSettings", d(1), "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-experience#allowwindowsspotlightonsettings"),
         reg("welcome-experience-off", "Skip the Windows welcome experience", Desktop, "Prevent the Spotlight welcome experience that introduces changes after Windows and app updates.", "Windows Enterprise, Education or IoT Enterprise only; unavailable on Pro and Home. Can hide introductions to new features. Windows updates and first-time privacy choices remain enabled.", Normal, User, r"Software\Policies\Microsoft\Windows\CloudContent", "DisableWindowsSpotlightWindowsWelcomeExperience", d(1), "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-experience#allowwindowsspotlightwindowswelcomeexperience"),
+        reg("power-throttling-off", "Turn off background power throttling", Cpu, "Disable Windows power throttling for background work through the machine power policy.", "Windows 10 21H2 or newer, Pro, Enterprise, Education or IoT Enterprise only. Can increase heat, fan noise and battery drain; not a guaranteed FPS improvement. This affects battery operation too.", Advanced, Machine, r"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", "PowerThrottlingOff", d(1), "https://learn.microsoft.com/en-us/windows/client-management/mdm/policy-csp-admx-power#powerthrottlingturnoff"),
     ];
     for (id, name, guid, description) in [
         ("power-high", "Use High performance", "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c", "Activate the installed Windows High performance plan. May increase heat and idle power; measure the workload."),
@@ -112,6 +136,9 @@ pub fn all() -> Vec<Tweak> {
         ("cpu-boost-enabled", "Enable supported CPU boost policy (AC)", power::SUB_PROCESSOR, power::PERFBOOSTMODE, 1, "Set the processor performance boost policy to Enabled while plugged in, when CPU and setting support are detected.", "Firmware, thermal limits and the processor driver still control actual boost. Can increase power and heat. Battery setting is unchanged.", "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/options-for-perf-state-engine-perfboostmode"),
         ("usb-suspend-off", "Disable USB selective suspend (AC)", power::SUB_USB, power::USBSELECTIVE, 0, "Disable selective USB suspension on the current plan while plugged in to investigate USB sleep or disconnect faults.", "Troubleshooting only: increases peripheral power consumption and may not fix the fault. Battery setting is unchanged.", "https://learn.microsoft.com/en-us/troubleshoot/microsoftteams/teams-rooms-and-devices/usb-selective-suspend-status-unhealthy"),
         ("pcie-aspm-off", "Disable PCIe link power saving (AC)", power::SUB_PCIEXPRESS, power::ASPM, 0, "Disable PCIe active-state link power saving while plugged in for a diagnosed link-power compatibility problem.", "Troubleshooting only: can increase device power and temperature. No universal latency or FPS improvement. Battery setting is unchanged.", "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/pci-express-settings-link-state-power-management"),
+        ("sleep-timeout-off", "Prevent automatic idle sleep (AC)", "238c9fa8-0aad-41ed-83f4-97be242c8f20", "29f6c1db-86da-48c5-9fdb-f2b67b1f44da", 0, "Set the current plan's idle sleep timeout to Never while plugged in.", "The PC can remain awake unattended, consuming power. Does not disable manual sleep, lid actions or other sleep requests. Battery timeout is unchanged.", "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/sleep-settings-sleep-idle-timeout"),
+        ("hybrid-sleep-off", "Disable hybrid sleep (AC)", "238c9fa8-0aad-41ed-83f4-97be242c8f20", "94ac6d29-73ce-41a6-809f-6363ba21b47e", 0, "Disable the current plan's hybrid sleep option while plugged in, when the setting is available.", "Sleeping work may be lost after power failure without the hybrid hibernation copy. Does not disable normal sleep or hibernation globally. Battery setting is unchanged.", "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/sleep-settings-hybrid-sleep"),
+        ("disk-idle-off", "Prevent idle disk power-down (AC)", "0012ee47-9041-4b5d-9b77-535fba8b1442", "6738e2c4-e8a5-4a42-b16a-e040e769756e", 0, "Set the current plan's disk idle power-down timeout to Never while plugged in.", "Can increase drive power, temperature and noise. Firmware or storage drivers may still manage device power; this does not control every HDD head-parking feature. Battery setting is unchanged.", "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/disk-settings-disk-idle-timeout"),
     ] {
         tweaks.push(Tweak { id, name, category: Cpu, description, caution, risk: Advanced, admin: true, restart: false, source, operation: Operation::PowerValue { subgroup, setting, ac } });
     }
@@ -120,10 +147,24 @@ pub fn all() -> Vec<Tweak> {
         ("search-service", "Disable content indexing service", "WSearch", Background, "Stop and disable the Windows Search indexing service.", "File/content search and some Outlook workflows become slower or incomplete. Choose only if you accept that trade-off."),
         ("printing-service", "Disable printing when unused", "Spooler", Background, "Stop and disable the Windows Print Spooler.", "Printing and print-to-PDF workflows can stop. Leave unchanged if you use them."),
         ("bluetooth-service", "Disable Bluetooth when unused", "bthserv", Background, "Stop and disable the Bluetooth support service.", "Bluetooth devices, pairing and related workflows can stop. Leave unchanged if you use them."),
+        ("compatibility-assistant-off", "Disable automatic compatibility assistance", "PcaSvc", Background, "Stop and disable the Program Compatibility Assistant service when testing a known compatibility conflict.", "Automatic compatibility detection and fixes can stop. Leave unchanged for legacy applications or FiveM; this is not a general gaming preset."),
+        ("data-usage-service-off", "Disable network data-usage accounting", "DusmSvc", Network, "Stop and disable the service that maintains Windows data-usage accounting.", "Per-app data-usage reports can stop updating. Metered-connection and data-limit workflows may be affected; leave unchanged if you use them."),
     ] {
-        tweaks.push(Tweak { id, name, category, description, caution, risk: Advanced, admin: true, restart: false, source: EVA, operation: Operation::Service { name: service, startup: 4, stop: true } });
+        tweaks.push(Tweak { id, name, category, description, caution, risk: Advanced, admin: true, restart: false, source: "https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-changeserviceconfigw", operation: Operation::Service { name: service, startup: 4, stop: true } });
     }
+    expanded::extend(&mut tweaks);
     tweaks
+}
+
+#[cfg(windows)]
+pub(crate) fn minimum_windows_build(id: &str) -> u32 {
+    match id {
+        "widgets-off" | "widgets-policy-off" | "taskbar-left" | "taskbar-chat-off"
+        | "explorer-compact" => 22000,
+        "legacy-copilot-off" => 22631,
+        "power-throttling-off" | "explorer-search-suggestions-off" => 19044,
+        _ => 17763,
+    }
 }
 
 #[cfg(windows)]
@@ -150,7 +191,13 @@ pub(crate) fn check_policy_support(
             "This policy requires browser version {minimum} or newer; the installed executable version must be readable"
         );
     }
-    let enterprise_only = matches!(id, "settings-suggestions-off" | "welcome-experience-off");
+    let enterprise_only = matches!(
+        id,
+        "settings-suggestions-off"
+            | "welcome-experience-off"
+            | "consumer-experiences-off"
+            | "diagnostic-data-off"
+    );
     if enterprise_only
         || matches!(
             id,
@@ -159,6 +206,15 @@ pub(crate) fn check_policy_support(
                 | "tailored-experiences-off"
                 | "feedback-notifications-off"
                 | "spotlight-third-party-off"
+                | "widgets-policy-off"
+                | "error-reporting-off"
+                | "driver-updates-off"
+                | "explorer-search-suggestions-off"
+                | "legacy-copilot-off"
+                | "power-throttling-off"
+                | "activity-feed"
+                | "activity-publish"
+                | "activity-upload"
         )
     {
         let edition_name = edition.to_ascii_lowercase();

@@ -1,55 +1,55 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1236" height="910" viewBox="0 0 1236 910" role="img" aria-labelledby="title desc">
-<title id="title">NightOwl 0.1.1 terminal preview</title>
-<desc id="desc">Actual deterministic preview: an ASCII barn owl above Windows preferences, exact-value details and keyboard controls. Demo mode.</desc>
+<title id="title">NightOwl 0.1.2 terminal preview</title>
+<desc id="desc">NightOwl home: a photographed symbol owl, mouse navigation, rounded controls and actions to explore settings or open Backup and Restore. Preview mode.</desc>
 <rect width="1236" height="910" rx="12" fill="#101110"/>
-<g fill="#e1ded4" font-family="Consolas,DejaVu Sans Mono,monospace" font-size="15" xml:space="preserve">
-<text x="24" y="32">+--------------------------------------------------------- NightOwl 0.1.1 ---------------------------------------------------------+</text>
-<text x="24" y="50">|                                                   Windows tuning, on your terms                                                  |</text>
-<text x="24" y="68">|                                                                                                                                  |</text>
-<text x="24" y="86">|                                                                                                                                  |</text>
-<text x="24" y="104">|                                                                                     :;irssXAAXXrii:.                             |</text>
-<text x="24" y="122">|                             :s223MMGGGGHHh522AXsi:                          :iXAAAA23HGHHHHSGS####35A;                           |</text>
-<text x="24" y="140">|                            sMMSSS9##9##99#GHMh353hhh55A:              .r5322555533hMHGGGSS###9##SHGMi                            |</text>
-<text x="24" y="158">|                             shM#SS#99999#999SSGMMh353MH#H          ;2sA5MHHHGGGGSGGSGGSSSS#99#SSM32r                             |</text>
-<text x="24" y="176">|                              .r2H#999999999#99#B9#G3hhhAH2        :hAX2MGHS#&amp;B&amp;B&amp;&amp;9BB9##9#HMMAri;.                               |</text>
-<text x="24" y="194">|                                 .iX3MGS#999&amp;B9@BGBh5323MXhr      :MAX2HHs;;iiXX23hh335Arri,                                      |</text>
-<text x="24" y="212">|                                      .,:;isssAArir:.   rH293    .52A2h3.                                                         |</text>
-<text x="24" y="230">|                                                         shAHXrssAr,XH3.                                                          |</text>
-<text x="24" y="248">|                                                          sXXMGS999HAX                                                            |</text>
-<text x="24" y="266">|                                                          r2rrH@H29@9s522AAAXr                                                    |</text>
-<text x="24" y="284">|                                                          ;AXr2&amp;9&amp;@@&amp;GB&amp;&amp;&amp;G5s:                                                    |</text>
-<text x="24" y="302">|                                                        ,r35AAAH9@B#32M3A:                                                        |</text>
-<text x="24" y="320">|                                                        ,rsr;;i55XMXh,                                                            |</text>
-<text x="24" y="338">|                                                             |     |                                                              |</text>
-<text x="24" y="356">|                                                            /|\   /|\                                                             |</text>
-<text x="24" y="374">|0 selected | Demo / read-only                                                                                                     |</text>
-<text x="24" y="392">|                                                                                                                                  |</text>
-<text x="24" y="410">|Gaming | Tab category | / search all                                                                                              |</text>
-<text x="24" y="428">|                                                                                                                                  |</text>
-<text x="24" y="446">|+Categories------------++Choose tweaks----------------------------------++Details [1/2]------------------------------------------+|</text>
-<text x="24" y="464">||&gt; Gaming              ||&gt; [ ] Enable Game Mode                         ||Enable Game Mode                                       ||</text>
-<text x="24" y="482">||  GPU &amp; capture       ||  [ ] Allow automatic Game Mode                ||Current: Not read in demo                              ||</text>
-<text x="24" y="500">||  CPU &amp; power         ||                                               ||Desired: REG_DWORD 1 (0x00000001)                      ||</text>
-<text x="24" y="518">||  Memory &amp; background ||                                               ||                                                       ||</text>
-<text x="24" y="536">||  Desktop             ||                                               ||Gaming / Preference                                    ||</text>
-<text x="24" y="554">||  Privacy             ||                                               ||                                                       ||</text>
-<text x="24" y="572">||  Storage             ||                                               ||Ask Windows to prioritize a running game over some     ||</text>
-<text x="24" y="590">||  Network             ||                                               ||background work.                                       ||</text>
-<text x="24" y="608">||                      ||                                               ||                                                       ||</text>
-<text x="24" y="626">||                      ||                                               ||A scheduling preference. Measure the games you play;   ||</text>
-<text x="24" y="644">||                      ||                                               ||gains vary.                                            ||</text>
-<text x="24" y="662">||                      ||                                               ||                                                       ||</text>
-<text x="24" y="680">||                      ||                                               ||Target:                                                ||</text>
-<text x="24" y="698">||                      ||                                               ||HKCU\Software\Microsoft\GameBar\AutoGameModeEnabled    ||</text>
-<text x="24" y="716">||                      ||                                               ||                                                       ||</text>
-<text x="24" y="734">||                      ||                                               ||Restart the affected app / sign out / restart Windows  ||</text>
-<text x="24" y="752">||                      ||                                               ||as required.                                           ||</text>
-<text x="24" y="770">||                      ||                                               ||Source:                                                ||</text>
-<text x="24" y="788">||                      ||                                               ||https://github.com/EvaAsu/EvaAsu/blob/baab3937c7f129978||</text>
-<text x="24" y="806">||                      ||                                               ||65b7ad51c0260b5564bbb6b/EvaAsu.ps1                     ||</text>
-<text x="24" y="824">|+----------------------++-----------------------------------------------++-------------------------------------------------------+|</text>
-<text x="24" y="842">|Up/Down move  Tab category  Space select  Enter review  / search  1/2/3 presets  PgUp/Dn details  S source  T tools  I hardware   |</text>
-<text x="24" y="860">|F FPS/background  P pause  R restore  ? help  Q exit                                                                              |</text>
-<text x="24" y="878">+----------------------------------------------------------------------------------------------------------------------------------+</text>
+<g fill="#e1ded4" font-family="IBM Plex Mono,Cascadia Mono,Consolas,monospace" font-size="15" xml:space="preserve">
+<text x="24" y="32">╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮</text>
+<text x="24" y="50">│ NightOwl 0.1.2   Preview / read-only  ● Preview                                                                                  │</text>
+<text x="24" y="68">│                                                                                                                                  │</text>
+<text x="24" y="86">│                             ╭──────╮ ╭────────╮ ╭─────────╮ ╭──────────╮ ╭─────╮ ╭───────╮ ╭──────╮                              │</text>
+<text x="24" y="104">│                             │ Home │ │ Tweaks │ │ Backups │ │ Hardware │ │ FPS │ │ Tools │ │ Help │                              │</text>
+<text x="24" y="122">│                             ╰──────╯ ╰────────╯ ╰─────────╯ ╰──────────╯ ╰─────╯ ╰───────╯ ╰──────╯                              │</text>
+<text x="24" y="140">│                                                                                                                                  │</text>
+<text x="24" y="158">│                                                                                                                                  │</text>
+<text x="24" y="176">│                                                                                                                                  │</text>
+<text x="24" y="194">│                                                                                                                                  │</text>
+<text x="24" y="212">│                                                                                                                                  │</text>
+<text x="24" y="230">│                                                                                                                                  │</text>
+<text x="24" y="248">│                                                                                                                                  │</text>
+<text x="24" y="266">│                                    rr                                              isA25hhhHHHG52X                               │</text>
+<text x="24" y="284">│                                  23hGHSGGSGGHM5Xs                             ;irX5hMMMMHHGGGGhhh                                │</text>
+<text x="24" y="302">│                                   5hHHHGGGGGGSHh33552A                    ;X22A225hhMMHHGGSGGH3A                                 │</text>
+<text x="24" y="320">│                                    s3GSSSSSSGGSGHM32A25335             53222253hMMMMHHGGGHH3s                                    │</text>
+<text x="24" y="338">│                                      r5MGSSSSSGSSGGSHh2A25GG        srA23MHS#####SS#SGMM5i                                       │</text>
+<text x="24" y="356">│                                          A3MHG##S#9GSM5333rM       5XrXMh3hh333hh32Xr                                            │</text>
+<text x="24" y="374">│                                                sA32AhXsss55X2      3iX5M;                                                        │</text>
+<text x="24" y="392">│                                                           3XG     5XXAh                                                          │</text>
+<text x="24" y="410">│                                                           X22h<tspan fill="#d1a958">;:;i</tspan>i.r35                                                          │</text>
+<text x="24" y="428">│                                                            r<tspan fill="#d1a958">iAMhHSG</tspan>5rA                                                           │</text>
+<text x="24" y="446">│                                                            <tspan fill="#d1a958">rX;A##AH&amp;G</tspan>XsX                                                         │</text>
+<text x="24" y="464">│                                                            <tspan fill="#d1a958">iXioG#GoBBhS#9#M5</tspan>                                                     │</text>
+<text x="24" y="482">│                                                            <tspan fill="#d1a958">2XXs2SB9ShAhhA</tspan>                                                        │</text>
+<text x="24" y="500">│                                                            <tspan fill="#d1a958">r;::issArX</tspan>                                                            │</text>
+<text x="24" y="518">│                                                              |     |                                                             │</text>
+<text x="24" y="536">│                                                             /|\   /|\                                                            │</text>
+<text x="24" y="554">│                                                   Make Windows feel like yours.                                                  │</text>
+<text x="24" y="572">│                                                    Select  &gt;  Review  &gt;  Apply                                                   │</text>
+<text x="24" y="590">│                                                                                                                                  │</text>
+<text x="24" y="608">│                                        110 settings to explore. Start with a quick setup.                                        │</text>
+<text x="24" y="626">│                                                                                                                                  │</text>
+<text x="24" y="644">│                                                                                                                                  │</text>
+<text x="24" y="662">│                                                                                                                                  │</text>
+<text x="24" y="680">│                                                                                                                                  │</text>
+<text x="24" y="698">│                                                                                                                                  │</text>
+<text x="24" y="716">│                                                                                                                                  │</text>
+<text x="24" y="734">│                                                                                                                                  │</text>
+<text x="24" y="752">│                                                                                                                                  │</text>
+<text x="24" y="770">│                                                                                                                                  │</text>
+<text x="24" y="788">│                                                                                                                                  │</text>
+<text x="24" y="806">│                                             ╭────────────────╮ ╭─────────╮ ╭──────╮                                              │</text>
+<text x="24" y="824">│                                             │ Explore tweaks │ │ Backups │ │ Exit │                                              │</text>
+<text x="24" y="842">│                                             ╰────────────────╯ ╰─────────╯ ╰──────╯                                              │</text>
+<text x="24" y="860">│Choose a section / ? help                                                                                                         │</text>
+<text x="24" y="878">╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯</text>
 </g>
 </svg>

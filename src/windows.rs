@@ -66,6 +66,7 @@ unsafe extern "system" {
     ) -> i32;
 }
 
+#[derive(Clone)]
 pub struct NativeBackend {
     identity: String,
     powercfg: PathBuf,
@@ -239,9 +240,10 @@ impl NativeBackend {
 impl Backend for NativeBackend {
     fn check_applicability(&self, tweak: &Tweak) -> Result<()> {
         self.authorize(tweak)?;
+        let minimum = crate::catalog::minimum_windows_build(tweak.id);
         ensure!(
-            !requires_windows_11(tweak.id) || self.build >= 22000,
-            "{} requires Windows 11 (build 22000 or newer)",
+            self.build >= minimum,
+            "{} requires Windows build {minimum} or newer",
             tweak.name
         );
         let mut browser_major = None;
@@ -325,6 +327,40 @@ impl Backend for NativeBackend {
 
     fn identity(&self) -> Result<String> {
         Ok(self.identity.clone())
+    }
+    fn read_snapshot(&self, tweak: &Tweak, context: Option<&Snapshot>) -> Result<Snapshot> {
+        self.authorize(tweak)?;
+        match (&tweak.operation, context) {
+            (Operation::PowerPlan { .. }, context) => {
+                if let Some(Snapshot::PowerPlan { guid }) = context {
+                    self.require_power_plan(guid)?;
+                }
+                Ok(Snapshot::PowerPlan {
+                    guid: self.active_power_plan()?,
+                })
+            }
+            (
+                Operation::PowerValue {
+                    subgroup, setting, ..
+                },
+                Some(Snapshot::PowerValue { value }),
+            ) => Ok(Snapshot::PowerValue {
+                value: crate::power::read_scheme(subgroup, setting, &value.scheme)?,
+            }),
+            _ => self.read(tweak),
+        }
+    }
+    fn write_snapshot(&self, tweak: &Tweak, value: &Snapshot) -> Result<()> {
+        self.authorize(tweak)?;
+        match (&tweak.operation, value) {
+            (
+                Operation::PowerValue {
+                    subgroup, setting, ..
+                },
+                Snapshot::PowerValue { value },
+            ) => crate::power::write_scheme(subgroup, setting, value),
+            _ => self.write(tweak, value),
+        }
     }
     fn protect(&self, plain: &[u8]) -> Result<Vec<u8>> {
         dpapi(plain, true)
@@ -928,13 +964,6 @@ impl Service {
             self.wait(SERVICE_STOPPED)
         }
     }
-}
-
-fn requires_windows_11(id: &str) -> bool {
-    matches!(
-        id,
-        "widgets-off" | "taskbar-left" | "taskbar-chat-off" | "explorer-compact"
-    )
 }
 
 fn required_browser(key: &str) -> Option<(&'static str, &'static str, &'static str)> {

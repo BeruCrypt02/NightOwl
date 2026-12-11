@@ -6,6 +6,7 @@ use std::{
 };
 
 pub(super) const STALE: Duration = Duration::from_millis(1500);
+const HISTORY_LENGTH: usize = 24;
 
 struct Stream {
     last_time: f64,
@@ -19,6 +20,8 @@ pub(super) struct Meter {
     columns: Option<[usize; 5]>,
     streams: BTreeMap<u64, Stream>,
     selected: Option<u64>,
+    history: VecDeque<f64>,
+    sampled_time: Option<f64>,
 }
 
 impl Meter {
@@ -29,6 +32,8 @@ impl Meter {
             columns: None,
             streams: BTreeMap::new(),
             selected: None,
+            history: VecDeque::with_capacity(HISTORY_LENGTH),
+            sampled_time: None,
         }
     }
 
@@ -99,6 +104,8 @@ impl Meter {
         }
         if now.saturating_duration_since(stream.received) >= STALE {
             stream.frames.clear();
+            self.history.clear();
+            self.sampled_time = None;
         }
         stream.last_time = time;
         stream.received = now;
@@ -130,11 +137,29 @@ impl Meter {
         let chain = self.selected?;
         let stream = self.streams.get(&chain)?;
         if stream.frames.len() < 2 || now.saturating_duration_since(stream.received) >= STALE {
+            self.history.clear();
+            self.sampled_time = None;
             return None;
         }
         let milliseconds: f64 = stream.frames.iter().map(|(_, interval)| interval).sum();
         let fps = 1000.0 * stream.frames.len() as f64 / milliseconds;
-        (fps.is_finite() && fps > 0.0).then_some((chain, fps))
+        if !fps.is_finite() || fps <= 0.0 {
+            self.history.clear();
+            self.sampled_time = None;
+            return None;
+        }
+        if self.sampled_time != Some(stream.last_time) {
+            if self.history.len() == HISTORY_LENGTH {
+                self.history.pop_front();
+            }
+            self.history.push_back(fps);
+            self.sampled_time = Some(stream.last_time);
+        }
+        Some((chain, fps))
+    }
+
+    pub fn history(&self) -> &VecDeque<f64> {
+        &self.history
     }
 }
 
@@ -179,53 +204,12 @@ fn csv_fields(text: &str) -> Result<Vec<Cow<'_, str>>> {
     Ok(fields)
 }
 
-pub(super) fn digits(text: &str) -> Vec<String> {
-    const GLYPHS: [[&str; 5]; 11] = [
-        ["###", "# #", "# #", "# #", "###"],
-        [" : ", ":: ", " : ", " : ", ":::"],
-        ["SSS", "  S", "SSS", "S  ", "SSS"],
-        ["###", "  #", "###", "  #", "###"],
-        ["S S", "S S", "SSS", "  S", "  S"],
-        ["###", "#  ", "###", "  #", "###"],
-        ["SSS", "S  ", "SSS", "S S", "SSS"],
-        ["###", "  #", "  #", "  #", "  #"],
-        ["SSS", "S S", "SSS", "S S", "SSS"],
-        ["###", "# #", "###", "  #", "###"],
-        ["   ", "   ", "SSS", "   ", "   "],
-    ];
-    (0..5)
-        .map(|row| {
-            text.chars()
-                .map(|c| GLYPHS[c.to_digit(10).map_or(10, |n| n as usize)][row])
-                .collect::<Vec<_>>()
-                .join(" ")
-        })
-        .collect()
-}
-
-pub(super) fn owl(frame: usize) -> [&'static str; 5] {
-    match frame % 4 {
-        1 => [
-            "   :S#S:    :S#S:    ",
-            " ##S(S:S):::(S:S)S## ",
-            "   SSSS: :V: :SSSS   ",
-            "     :S##SSS##S:     ",
-            "       :S: :S:       ",
-        ],
-        2 => [
-            "    :S#S:   :S#S:    ",
-            "   SS(::)::: (::)SS  ",
-            " :SSSS: :V: :SSSS:   ",
-            "     :S##SSS##S:     ",
-            "       :S: :S:       ",
-        ],
-        _ => [
-            "    :S#S:   :S#S:    ",
-            "   SS(S:S):::(S:S)SS ",
-            " :SSSS: :V: :SSSS:   ",
-            "     :S##SSS##S:     ",
-            "       :S: :S:       ",
-        ],
+pub(super) fn format_fps(fps: Option<f64>) -> String {
+    match fps.filter(|fps| fps.is_finite() && *fps > 0.0) {
+        None => "—".into(),
+        Some(fps) if fps < 1.0 => "<1".into(),
+        Some(fps) if fps.round() > 9999.0 => "9999+".into(),
+        Some(fps) => format!("{fps:.0}"),
     }
 }
 

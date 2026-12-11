@@ -11,28 +11,48 @@ preferences, a tray companion and an optional FPS overlay. No account or paid fe
 
 ![NightOwl terminal interface](assets/terminal-preview.svg)
 
-## Run v0.1.1
+## NightOwl 0.1.2
+
+All 110 settings, rounded terminal controls and current-state `.nightowl`
+backups, with mouse-controlled Help, readable hardware cards and a centered
+photographed owl with a coordinated flight cycle. Existing `v0.1.0` and
+`v0.1.1` downloads retain their original contents.
+
+## Run this checkout
+
+Build on x64 Windows with stable Rust **1.88+**, then run the local executable.
 
 PowerShell:
 
 ```powershell
-irm https://raw.githubusercontent.com/BeruCrypt02/NightOwl/release/0.1.1/launch.ps1 | iex
+cargo build --release --locked
+.\target\release\nightowl.exe
 ```
 
 CMD:
 
 ```bat
-powershell -NoProfile -Command "irm https://raw.githubusercontent.com/BeruCrypt02/NightOwl/release/0.1.1/launch.ps1 | iex"
+cargo build --release --locked
+target\release\nightowl.exe
 ```
 
-The launcher installs the pinned release, verifies SHA-256 and opens it in the
-same terminal. Review [launch.ps1](launch.ps1) before executing downloaded code.
-It reuses an exact matching executable and refuses to overwrite another one.
-It does not elevate, change PATH, or apply tweaks automatically.
+To install the pinned release, review the local
+[install.ps1](install.ps1) and run:
+
+```powershell
+.\install.ps1 -Version v0.1.2 -Launch
+```
+
+[launch.ps1](launch.ps1) also pins downloads to `v0.1.2`. Both download from
+GitHub Releases. The installer
+verifies SHA-256, reuses an exact matching executable and refuses to overwrite
+another one. It opens in the same terminal when launched and does not elevate,
+change PATH or apply tweaks automatically.
 
 Prefer a manual download? Get `nightowl-windows-x86_64.zip` and `SHA256SUMS` from
-[Releases](https://github.com/BeruCrypt02/NightOwl/releases/tag/v0.1.1), verify the
-archive hash, extract to a new folder and run `nightowl.exe`.
+[the pinned v0.1.2 release](https://github.com/BeruCrypt02/NightOwl/releases/tag/v0.1.2),
+verify the archive hash, extract to a new folder and run `nightowl.exe`. Existing
+published assets have their original contents.
 
 Requires **x64 Windows 10 build 17763+ or Windows 11**. Releases are unsigned.
 Some tuning options require an administrator terminal under the same Windows account.
@@ -40,43 +60,72 @@ Some tuning options require an administrator terminal under the same Windows acc
 ## What you get
 
 - Game Mode, recording, visual effects, CPU/power preferences and browser background settings.
-- Search across categories and starter presets that select settings for review.
+- Mouse acceleration, font and Explorer preferences, diagnostic and update policies,
+  optional service controls, core parking and plugged-in sleep/disk settings.
+- Clickable `[ ]` / `[✓]` selections, global search, selected-only view and quick setups.
 - An effect, trade-off, applicability check and source for each setting.
 - Exact original-state records, verified writes and conflict-aware restoration.
-- Actual CPU, GPU/driver, RAM and disk information, collected without freezing the interface.
+- Save current supported settings to a `.nightowl` file and preview a restore.
+- Topic-based Help, an exit confirmation and progress based on actual operation events.
+- Twelve hardware sections: Windows version, CPU, graphics, memory, firmware,
+  disks, volumes, network, displays, audio, battery and present devices.
 - A layout that adapts to terminal size; a resize notice below 56 columns by 20 rows.
-- A tray owl drawn from a symbol grid. Close the terminal and the companion stays running.
-- Optional launch at sign-in, automatic game FPS capture and a movable ASCII overlay.
+- A native owl icon in the tray. Close the terminal and the companion stays running.
+- Optional launch at sign-in, automatic game FPS capture and a compact movable overlay.
 
 Nothing applies just because you open NightOwl. A stored preference is not proof
 that a policy took effect or that a game became faster. Windows edition, build,
 installed components and managed policies affect availability.
+The Home total comes from the current catalog. Feature references provide context;
+observed raw user preferences can differ across Windows builds. Optional services
+remain unavailable when their original state cannot be captured for recovery.
 
-## Controls
+## Use NightOwl
 
-| Key | Action |
-| --- | --- |
-| Arrows / Tab | Navigate settings and categories |
-| `/` | Search all categories |
-| Space | Select or deselect |
-| 1 / 2 / 3 | Gaming / quiet desktop / privacy presets; selection only |
-| Enter | Review selected settings |
-| A / Shift+A | Apply the reviewed selection / confirm advanced trade-offs |
-| R | Restore saved originals |
-| I / T | Hardware / Windows tools |
-| F | FPS and background preferences |
-| PgUp / PgDn | Scroll details |
-| P / `?` | Pause owl / help |
-| Q | Close this terminal |
+1. Choose **Tweaks** in the navigation bar. Click a setting to select it, or choose
+   a quick setup under **Setups**. Read its effect, trade-off and current value in
+   Details; narrow terminals open Details as its own page.
+2. Choose **Review** to compare originals and proposed values.
+3. Choose **Apply reviewed changes**. Advanced settings need a separate confirmation.
+
+Open **Backups** for saved snapshots and **Undo last**. Mouse-wheel
+scrolling works in long details and hardware reports. Keyboard controls remain
+available in **Help**: arrows move, Space selects and Enter reviews.
+On narrow terminals, **Previous section** and **Next section** reach every page.
+**Selected** or V gathers your choices across all categories. **Clear** removes
+the selection without changing Windows. Category counts show where you picked
+settings. In Details, Space selects and Esc returns to the same setting.
+Review shows how many changes are ready, already set or unavailable.
+
+Help separates getting started, selection, progress, backups, hardware, FPS,
+keyboard controls and limitations. Wide terminals show a clickable topic sidebar;
+narrow terminals show Prev and Next. Left/Right or Tab/Shift+Tab switch topics;
+PgUp/PgDn and the mouse wheel scroll the article.
+
+During Apply, backup restore or Undo, yellow **Working** reports actual engine
+stages. Green **Verified** follows completed readback checks and saved recovery
+state. Red **Failed** stays failed even if rollback succeeds. Read the recovery
+details before another operation; preview mode cannot verify Windows writes.
+
+Q outside text fields or Ctrl+Q requests exit. **Stay** is selected first;
+Stay or Esc returns to the same page. Choose **Exit** to close the terminal
+interface. A write or recovery must finish first. The tray companion may stay running.
+
+The terminal uses its host's font. Cascadia Mono in Windows Terminal or IBM Plex
+Mono on Linux keeps the text and borders evenly spaced; no font
+is downloaded or installed by NightOwl. The native FPS overlay uses Segoe UI.
+The photographed owl moves its wings, body and feet in a continuous cached cycle.
+Rounded terminal outlines use `╭ ╮ ╰ ╯`; their
+appearance follows the terminal font rather than a native window corner radius.
 
 Click the tray owl to open the console again. Right-click for capture controls
 and **Exit NightOwl background**. The companion starts with the normal Windows
 interface; **start with Windows** and **automatic FPS** are explicit preferences,
-initially off. Turn background mode off in the F page to stop it completely.
+initially off. Turn background mode off on the **FPS** page to stop it completely.
 
 ## Automatic FPS overlay
 
-Open **F** and enable automatic FPS. First use downloads the official
+Open **FPS** and click **Auto FPS**. First use asks before downloading the official
 [PresentMon 2.6.1](https://github.com/GameTechDev/PresentMon/releases/tag/v2.6.1)
 executable and verifies its pinned SHA-256. This is an external ETW capture;
 NightOwl does not inject code into a game or install a driver.
@@ -87,19 +136,48 @@ as `Game-Win64-Shipping.exe` for another launcher or a portable game. This is a
 path-based heuristic: an unrecognized game needs an explicit entry.
 
 The overlay starts when a recognized game is foreground, shows actual PresentMon
-frame intervals, and stops when you switch away. Drag it to move it; the owl has
-a small movement animation. Turn animations off in preferences if desired.
-With the overlay focused, Esc closes it until you leave and return to the game; disable automatic
-FPS to keep it off. No stale FPS value is shown while frames are unavailable.
+frame intervals, and stops when you switch away. Its card is 190 × 70 logical
+pixels, scaled for display DPI, with readable digits and a history of measured
+values. Drag to move it; its border settles with a short fade that respects Windows
+animation preferences. The overlay does not take focus from the game. Right-click
+hides it until you leave and return to the game; disable Automatic FPS to keep it
+off. Missing frames show a waiting state, never a stale reading.
 
 Use **borderless or windowed** games. Exclusive fullscreen and games with overlay
 restrictions may prevent display. ETW permissions can require running NightOwl
 as administrator; it reports capture errors and never elevates itself. Capture
 has overhead, so disable it when you do not need it.
 
-## Restore, update and uninstall
+## Backup and restore
 
-**R** restores exact originals for this user and PC. Values changed elsewhere
+Open **Backups**, choose **Save backup**, and pick a filename ending in
+`.nightowl` in the Windows file picker. NightOwl reads the current supported
+Windows settings, saves an authenticated snapshot, and reports entries it could
+not read. Existing files are not silently replaced.
+
+Choose **Open backup** to review the current and saved values. Choose **Restore
+backup**, read the confirmation, then choose **Restore now**. Opening a file
+does not apply it. The current values are saved for **Undo last** before writes;
+each write is read back and failures retain recovery information.
+
+Backups are protected for the same Windows account and PC. They are settings
+snapshots, not disk images or personal-file backups; they do not export games,
+drivers, applications or arbitrary registry paths. Keep the snapshot separately
+from the installation folder. The extension identifies the file type; validation
+and authentication decide whether NightOwl can restore it.
+
+Restoring power preferences may select the saved power plan and restores its
+supported AC settings; present battery/DC values stay unchanged. Captured
+administrator settings require an administrator console to restore. Finish any
+outstanding **Undo last** before another restore. This version can read the old
+recovery journal; avoid switching builds while an operation still needs recovery.
+If an interrupted operation leaves a write unconfirmed, automatic Undo reports a
+conflict and retains its originals for manual review rather than guessing who
+changed the setting. Do not delete recovery data to bypass that conflict.
+
+## Undo, update and uninstall
+
+**Backups / Undo last** restores exact originals for this user and PC. Values changed elsewhere
 are reported as conflicts and left untouched. Follow each setting's restart
 instructions. Keep `%LOCALAPPDATA%\NightOwl\recovery.dpapi` until restoration is verified.
 
@@ -112,6 +190,32 @@ portable installation and enable it again from the new location.
 Preferences, companion status and recovery stay in `%LOCALAPPDATA%\NightOwl`.
 Changes made through separate Windows tools, including file deletion, are
 outside NightOwl's recovery records.
+
+## Hardware and trust
+
+Hardware uses one ordered grid of rounded cards: two columns in wide terminals,
+one in narrow terminals. All cards stay in the same view; scroll when they do not
+fit, without hardware paging buttons. Select a card for its full details and use
+Esc to return to it. Refresh replaces the inventory and its cached details.
+
+Hardware collection is local and read-only. The report preserves partial results
+and names missing providers, permissions or sensors. Windows collection has a
+30-second budget and a 4 MiB output limit. Firmware may omit DIMM details, battery
+capacity or adapter memory; those fields are identified as unavailable or reported
+by the provider. A hardware inventory cannot inspect every physical component or sensor.
+
+NightOwl does not add antivirus exclusions, disable Defender, bypass UAC, inject
+into games or install a driver. The CMD installer respects PowerShell's execution
+policy. If organizational policy blocks it, use the verified ZIP or contact your
+administrator; there is no need to turn protection off. Background operation has a
+visible tray icon, and startup is an explicit preference. Downloading PresentMon
+requires consent and verifies a pinned checksum.
+
+Releases are currently unsigned. SmartScreen or antivirus products can flag an
+unsigned tuning utility; clean source and checksum verification do not guarantee
+acceptance. Review a warning, verify the exact release, and report a suspected
+false positive to the vendor. Authenticode signing requires a signing identity;
+NightOwl does not claim one it does not have.
 
 ## Measure a change
 
@@ -140,7 +244,6 @@ nightowl.exe --list             Print settings and sources
 nightowl.exe --background       Run the tray companion
 nightowl.exe --resident-status  Print companion status
 nightowl.exe --stop-background  Stop companion and capture
-nightowl.exe --no-animation     Start with the owl paused
 nightowl.exe --help             Show all options
 ```
 

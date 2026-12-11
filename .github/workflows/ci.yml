@@ -34,11 +34,55 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Clippy
         run: cargo clippy --locked --all-targets -- -D warnings
-      - name: Build
-        run: cargo build --locked
+      - name: Rust tests
+        run: cargo test --locked --all-targets
+      - name: Capture comparison tests (PowerShell 7)
+        if: hashFiles('tests/**') != ''
+        shell: pwsh
+        run: ./tests/Compare-Captures.Tests.ps1
+      - name: Capture comparison tests (Windows PowerShell 5.1)
+        if: runner.os == 'Windows' && hashFiles('tests/**') != ''
+        shell: powershell
+        run: ./tests/Compare-Captures.Tests.ps1
+      - name: Installer tests (PowerShell 7)
+        if: hashFiles('tests/**') != ''
+        shell: pwsh
+        run: ./tests/Install.Tests.ps1
+      - name: Installer tests (Windows PowerShell 5.1)
+        if: runner.os == 'Windows' && hashFiles('tests/**') != ''
+        shell: powershell
+        run: ./tests/Install.Tests.ps1
+      - name: Launcher and PresentMon tests (PowerShell 7)
+        if: hashFiles('tests/**') != ''
+        shell: pwsh
+        run: |
+          ./tests/Launch.Tests.ps1
+          ./tests/PresentMon.Tests.ps1
+      - name: Launcher and PresentMon tests (Windows PowerShell 5.1)
+        if: runner.os == 'Windows' && hashFiles('tests/**') != ''
+        shell: powershell
+        run: |
+          ./tests/Launch.Tests.ps1
+          ./tests/PresentMon.Tests.ps1
+      - name: Package tests (PowerShell 7)
+        if: hashFiles('tests/**') != ''
+        shell: pwsh
+        run: ./tests/Package.Tests.ps1
+      - name: Package tests (Windows PowerShell 5.1)
+        if: runner.os == 'Windows' && hashFiles('tests/**') != ''
+        shell: powershell
+        run: ./tests/Package.Tests.ps1
       - name: Build Windows x64 release
         if: runner.os == 'Windows'
         run: cargo build --release --locked --target x86_64-pc-windows-msvc
+      - name: Windows CLI smoke
+        if: runner.os == 'Windows' && hashFiles('tests/**') != ''
+        shell: pwsh
+        run: ./tests/Windows-Cli-Smoke.ps1 -Executable (Join-Path $PWD 'target/x86_64-pc-windows-msvc/release/nightowl.exe')
+      - name: Windows companion smoke
+        if: runner.os == 'Windows' && hashFiles('tests/**') != ''
+        shell: pwsh
+        run: ./tests/Windows-Companion-Smoke.ps1 -Executable (Join-Path $PWD 'target/x86_64-pc-windows-msvc/release/nightowl.exe')
       - name: Upload Windows executable
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4

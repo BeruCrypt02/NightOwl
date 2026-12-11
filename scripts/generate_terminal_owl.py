@@ -1,4 +1,5 @@
 from pathlib import Path
+import math
 
 from PIL import Image, ImageDraw, ImageEnhance, ImageOps
 
@@ -68,3 +69,79 @@ for width, label in ((80, "wide"), (44, "small")):
     assert outputs[0].splitlines()[-1].count("/|\\") == 2
 
 print("Generated flapping ASCII owl frames from the credited CC0 photograph")
+
+
+def flight_cycle(width, height):
+    left_mask = Image.new("L", source.size)
+    right_mask = Image.new("L", source.size)
+    ImageDraw.Draw(left_mask).polygon(
+        [(0, 0), (570, 0), (570, 315), (550, 354), (0, 354)], fill=255
+    )
+    ImageDraw.Draw(right_mask).polygon(
+        [(625, 0), (1200, 0), (1200, 385), (670, 385), (625, 315)], fill=255
+    )
+    owl_image = source.convert("RGBA")
+    owl_image.putalpha(mask)
+    left = Image.new("RGBA", source.size)
+    right = Image.new("RGBA", source.size)
+    left.paste(owl_image, mask=left_mask)
+    right.paste(owl_image, mask=right_mask)
+    body = owl_image.copy()
+    body.paste((0, 0, 0, 0), mask=left_mask)
+    body.paste((0, 0, 0, 0), mask=right_mask)
+    ImageDraw.Draw(body).rectangle((0, 480, 1200, 601), fill=(0, 0, 0, 0))
+    records = []
+    for tick in range(64):
+        beat = (tick % 32) / 32
+        stroke = -math.cos(math.pi * beat / 0.4) if beat < 0.4 else math.cos(math.pi * (beat - 0.4) / 0.6)
+        angle = -10 + 32 * (stroke + 1) / 2
+        sway = round(3 * math.sin(tick * math.tau / 64))
+        bob = round(2 * math.sin(tick * math.tau / 32 + 0.6))
+        moved_body = body.transform(body.size, Image.Transform.AFFINE, (1, 0, -sway, 0, 1, -bob), Image.Resampling.BICUBIC)
+        pose = Image.new("RGBA", source.size)
+        pose.alpha_composite(left.rotate(angle, Image.Resampling.BICUBIC, center=(550, 330)))
+        pose.alpha_composite(right.rotate(-angle, Image.Resampling.BICUBIC, center=(665, 330)))
+        pose.alpha_composite(moved_body)
+        bounds = (20, 0, 1180, 550)
+        luminance = pose.convert("RGB").crop(bounds).resize((width, height), Image.Resampling.LANCZOS).convert("L")
+        luminance = luminance.point(lambda value: max(0, min(255, round((value - 128) * 1.15 + 128))))
+        silhouette = pose.getchannel("A").crop(bounds).resize((width, height), Image.Resampling.LANCZOS)
+        body_mask = moved_body.getchannel("A").crop(bounds).resize((width, height), Image.Resampling.LANCZOS)
+        rows, colors = [], []
+        for y in range(height):
+            row, owned = [], []
+            for x in range(width):
+                visible = silhouette.getpixel((x, y)) >= 100 and y < height - 2
+                level = min(len(ramp) - 1, max(1, round((luminance.getpixel((x, y)) / 255) ** 0.8 * (len(ramp) - 1))))
+                row.append(ramp[level] if visible else " ")
+                owned.append(visible and body_mask.getpixel((x, y)) >= 100)
+            rows.append(row)
+            colors.append(owned)
+        eye_y = round(392 / 550 * height)
+        for eye_x in [round((567 - 20) / 1160 * width), round((622 - 20) / 1160 * width)]:
+            rows[eye_y][eye_x] = "-" if tick in (10, 48) else "o"
+            colors[eye_y][eye_x] = True
+        bend = round((math.sin(tick * math.tau / 64) + 1) / 2)
+        hips = [width // 2 - (3 if width >= 60 else 2), width // 2 + (3 if width >= 60 else 2)]
+        for index, hip in enumerate(hips):
+            offset = (-bend if index == 0 else bend) if width >= 60 else 0
+            rows[-2][hip] = "/" if offset < 0 else "\\" if offset > 0 else "|"
+            rows[-1][hip + offset - 1:hip + offset + 2] = list("/|\\")
+        spans = []
+        for row in colors:
+            runs, start = [], None
+            for x, owned in enumerate(row + [False]):
+                if owned and start is None:
+                    start = x
+                elif not owned and start is not None:
+                    runs.append(f"{start}:{x}")
+                    start = None
+            spans.append(",".join(runs))
+        records.append(";".join(spans) + "\n" + "\n".join("".join(row) for row in rows))
+    assert len(records) == 64
+    return "\f".join(records)
+
+
+for width, height, label in [(80, 18, "wide"), (44, 11, "small")]:
+    (root / "assets" / f"owl-{label}-cycle.txt").write_text(flight_cycle(width, height), encoding="ascii")
+print("Generated cached flight cycles with whole-wing rotation and per-cell body colors")

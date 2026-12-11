@@ -34,9 +34,10 @@ cargo fmt --all -- --check
 cargo clippy --locked --all-targets -- -D warnings
 ```
 
-Use disposable registry keys and temporary files for native Windows validation;
-do not change live services or power settings. Include relevant validation evidence
-in the pull request. Release tags must match Cargo's version.
+Maintainer regression suites are kept separately from this production-source export.
+Native Windows checks use disposable registry keys and temporary
+files; do not change the runner's live services or power settings. Include relevant
+test output in the pull request. Release tags must match Cargo's version.
 
 Use original or properly licensed material and retain its notices. Never commit
 credentials, recovery files or private hardware reports.

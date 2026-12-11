@@ -191,6 +191,12 @@ pub trait Backend {
     }
     fn read(&self, tweak: &Tweak) -> Result<Snapshot>;
     fn write(&self, tweak: &Tweak, value: &Snapshot) -> Result<()>;
+    fn read_snapshot(&self, tweak: &Tweak, _context: Option<&Snapshot>) -> Result<Snapshot> {
+        self.read(tweak)
+    }
+    fn write_snapshot(&self, tweak: &Tweak, value: &Snapshot) -> Result<()> {
+        self.write(tweak, value)
+    }
     fn identity(&self) -> Result<String>;
     fn protect(&self, plain: &[u8]) -> Result<Vec<u8>>;
     fn unprotect(&self, protected: &[u8]) -> Result<Vec<u8>>;

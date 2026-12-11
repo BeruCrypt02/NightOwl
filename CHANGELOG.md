@@ -1,4 +1,46 @@
-# NightOwl 0.1.1
+# NightOwl changes
+
+## 0.1.2
+
+- Help topics respond to the mouse wheel; articles have independent scrolling and clickable scroll controls.
+- Hardware cards use internal headings, wrapped summaries, selection cues and full-detail links, with responsive columns and visible scroll ranges.
+- Small volume capacities and free-space values use readable units instead of rounding to zero.
+- The ASCII owl uses a cached flight cycle rendered from the source photograph, with rotating wings, subtle body movement and articulated feet. The Home composition sits higher.
+- Installer and launcher downloads are pinned to v0.1.2; existing v0.1.0 and v0.1.1 releases are unchanged.
+
+- Expanded the catalog with opt-in Windows preferences, policies, service controls
+  and AC power choices to 110 settings; the displayed total follows the current catalog.
+- Added Windows edition/build checks for the additional policies and retained
+  original-value backup and undo for every setting.
+- Rounded terminal buttons with consistent padding and responsive navigation.
+- Centered navigation and action groups on every page, including wrapped button rows.
+- Clean Home with the photographed owl; hardware details live on Hardware.
+- Current-state `.nightowl` backups with save/open pickers, review, confirmation and verified restore.
+- Separate Undo last for the previous operation, with protected recovery preserved.
+- Quick setups and a separate Details page for narrow terminals.
+- Plain text controls, single-line setting lists and fewer visible keyboard commands.
+- Native owl icon assets for the tray and FPS card, replacing decorative text symbols.
+- Sharper shared owl mark, a reversible wing cycle and occasional blink.
+- Clear selections from Quick setups without changing Windows settings.
+- Restore `[ ]` / `[✓]` selection feedback and add a selected-only view across categories.
+- Category selection counts, direct selection from Details and a counted review summary.
+- Keep FPS errors and watched games readable at 56x20; category scrolling works in short wide terminals.
+- Report terminated backup workers and release the busy state after they finish.
+- Compact 190 × 70 DPI-aware FPS card with measured history and subtle drag feedback.
+- Expanded local hardware inventory with partial results and collection limits.
+- One scrollable Hardware grid with rounded cards, responsive columns and no hardware paging buttons.
+- Cached hardware details and fixed-size owl frames with connected wings, subtle body sway and articulated legs and feet.
+- Remove app motion controls and the saved animation preference; older preference files remain readable.
+- Frame deadlines avoid duplicate animation redraws; ignored mouse movement does not trigger rendering.
+- CMD installer respects the configured PowerShell execution policy.
+- Topic-based Help with a sidebar on wide terminals, compact topic controls at 56x20,
+  styled articles and a keyboard reference.
+- One Home navigation entry and a Stay/Exit confirmation that preserves the current page.
+- Operation feedback follows actual write, readback and recovery stages; verified completion
+  is green, work in progress yellow and failed operations red even after rollback.
+- Version, launcher and installer pin aligned to 0.1.2; preview title follows Cargo.
+
+## Published 0.1.1
 
 NightOwl opens directly in the terminal, with the photographed ASCII owl and
 saved originals for reversible settings.

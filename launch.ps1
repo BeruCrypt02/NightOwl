@@ -2,7 +2,7 @@
 & {
     Set-StrictMode -Version Latest
     $ErrorActionPreference = 'Stop'
-    $version = 'v0.1.1'
+    $version = 'v0.1.2'
     $releaseBase = "https://github.com/BeruCrypt02/NightOwl/releases/download/$version/"
     $temporary = Join-Path ([IO.Path]::GetTempPath()) ('nightowl-launch-' + [Guid]::NewGuid().ToString('N'))
     $previousTls = [Net.ServicePointManager]::SecurityProtocol

@@ -12,9 +12,7 @@ mod metrics;
 mod native;
 
 #[cfg(windows)]
-pub use native::{
-    prepare, set_reduced_motion, start, start_for_pid, start_for_pid_cancellable, Overlay,
-};
+pub use native::{prepare, start, start_for_pid, start_for_pid_cancellable, Overlay};
 
 #[cfg(not(windows))]
 pub fn start_for_pid_cancellable(
@@ -51,9 +49,6 @@ pub fn start_for_pid(_process_name: &str, _pid: u32) -> Result<Overlay> {
 pub fn prepare() -> Result<()> {
     anyhow::bail!("PresentMon requires Windows x64")
 }
-
-#[cfg(not(windows))]
-pub fn set_reduced_motion(_enabled: bool) {}
 
 #[cfg(not(windows))]
 impl Overlay {

@@ -32,7 +32,6 @@ fn run(args: &[String]) -> Result<()> {
                 "-h",
                 "--preview",
                 "--demo",
-                "--no-animation",
                 "--list",
                 "--scan",
                 "--width",
@@ -50,7 +49,10 @@ fn run(args: &[String]) -> Result<()> {
         }
     }
     if args.iter().any(|arg| arg == "--help" || arg == "-h") {
-        println!("NightOwl {}\n\nnightowl                 Open the Windows tuning terminal\nnightowl --no-animation  Start with a static owl\nnightowl --demo          Explore without changes\nnightowl --terminal      Alias for the default terminal interface\nnightowl --list          Print tweak IDs, effects and sources\nnightowl --scan          Print detected hardware as JSON\nnightowl --background    Run the tray companion\nnightowl --stop-background  Stop the companion and FPS capture\nnightowl --resident-status  Print companion status\nnightowl --preview       Print a deterministic ASCII frame\n  --width 132 --height 48 --frame 0\n\nF opens FPS, startup and background preferences. Q closes this terminal;\nthe tray companion stays running when enabled. Exit it from the tray menu.\nChanges only apply after reviewing your selection. Some choices require\nRun as administrator in the same Windows account.", env!("CARGO_PKG_VERSION"));
+        println!(
+            "NightOwl {}\n\nnightowl                    Open the console\nnightowl --demo             Explore with read-only hardware discovery\nnightowl --scan             Print the observed hardware inventory as JSON\nnightowl --list             Print settings, trade-offs and sources\nnightowl --background       Run the visible tray companion\nnightowl --stop-background  Stop the companion and FPS capture\nnightowl --resident-status  Print companion status\nnightowl --preview          Print a deterministic Unicode frame\n  --width 132 --height 48 --frame 0\nnightowl --terminal         Alias for the default console\n\nClick the navigation and buttons, or use the optional keyboard controls\nin Help. Choose settings, review the exact values, then choose Apply.\nWindows is required to change Windows settings or capture game FPS.\nSome settings require an administrator console in the same account.\nClosing the console leaves an enabled tray companion running; exit it\nfrom its tray menu.",
+            env!("CARGO_PKG_VERSION")
+        );
         return Ok(());
     }
     if args.iter().any(|arg| arg == "--version") {
@@ -90,7 +92,6 @@ fn run(args: &[String]) -> Result<()> {
         println!("{}", serde_json::to_string_pretty(&system::collect())?);
         return Ok(());
     }
-    let animation = !args.iter().any(|arg| arg == "--no-animation");
     let demo = args.iter().any(|arg| arg == "--demo");
     if args.iter().any(|arg| arg == "--background") {
         return nightowl::resident::run();
@@ -125,18 +126,19 @@ fn run(args: &[String]) -> Result<()> {
         if !demo && std::io::IsTerminal::is_terminal(&std::io::stdout()) {
             nightowl::resident::ensure_running()?;
         }
-        ui::run(engine, catalog::all(), animation)
+        ui::run(engine, catalog::all())
     }
     #[cfg(not(windows))]
     {
         if !demo {
             bail!("The Windows release applies tweaks. Use --demo or --preview to see the interface on this OS");
         }
-        ui::run::<NoBackend>(None, catalog::all(), animation)
+        ui::run::<NoBackend>(None, catalog::all())
     }
 }
 
 #[cfg(not(windows))]
+#[derive(Clone)]
 struct NoBackend;
 
 #[cfg(not(windows))]

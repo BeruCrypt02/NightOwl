@@ -1,4 +1,5 @@
 pub mod catalog;
+pub mod dialogs;
 pub mod engine;
 pub mod fps;
 pub mod model;

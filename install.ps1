@@ -1,13 +1,13 @@
 #Requires -Version 5.1
 [CmdletBinding()]
-param([string]$Version = 'v0.1.1', [switch]$Launch)
+param([string]$Version = 'v0.1.2', [switch]$Launch)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 function Get-NightOwlReleaseBase([string]$ReleaseVersion) {
     if ($ReleaseVersion -cnotmatch '\Av(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z') {
-        throw 'Version must be a stable tag such as v0.1.1; latest and arbitrary URLs are not accepted.'
+        throw 'Version must be a stable tag such as v0.1.0; latest and arbitrary URLs are not accepted.'
     }
     $uri = [Uri]("https://github.com/BeruCrypt02/NightOwl/releases/download/$ReleaseVersion/")
     if ($uri.Scheme -cne 'https' -or $uri.Host -cne 'github.com' -or

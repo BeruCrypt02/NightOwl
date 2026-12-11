@@ -1,11 +1,12 @@
 use super::{
     check_cancelled,
     lifecycle::{recover_session, CaptureLease, StateOwner},
-    metrics::{digits, owl, validate_target, Meter},
+    metrics::{format_fps, validate_target, Meter},
 };
 use anyhow::{bail, ensure, Context, Result};
 use std::{
     cell::RefCell,
+    collections::VecDeque,
     ffi::c_void,
     fs::{File, OpenOptions},
     io::{BufRead, BufReader, Read},
@@ -22,7 +23,9 @@ use std::{
     time::{Duration, Instant},
 };
 use windows_sys::Win32::{
-    Foundation::{CloseHandle, HANDLE, HWND, INVALID_HANDLE_VALUE, LPARAM, LRESULT, RECT, WPARAM},
+    Foundation::{
+        CloseHandle, HANDLE, HWND, INVALID_HANDLE_VALUE, LPARAM, LRESULT, POINT, RECT, WPARAM,
+    },
     Graphics::Gdi::*,
     System::{
         Diagnostics::{Etw::*, ToolHelp::*},
@@ -41,12 +44,8 @@ const BACKGROUND: u32 = 16 | (17 << 8) | (16 << 16);
 const IVORY: u32 = 225 | (222 << 8) | (212 << 16);
 const AMBER: u32 = 209 | (169 << 8) | (88 << 16);
 const MUTED: u32 = 137 | (141 << 8) | (135 << 16);
-static REDUCED_MOTION: AtomicBool = AtomicBool::new(false);
-
-pub fn set_reduced_motion(enabled: bool) {
-    REDUCED_MOTION.store(enabled, Ordering::Release);
-}
-
+const BORDER: u32 = 61 | (64 << 8) | (58 << 16);
+const DRAG_FADE: Duration = Duration::from_millis(180);
 pub fn prepare() -> Result<()> {
     ensure!(
         cfg!(target_arch = "x86_64"),
@@ -588,136 +587,207 @@ struct WindowState {
     stop: Arc<AtomicBool>,
     hwnd: Arc<AtomicUsize>,
     name: String,
-    pid: u32,
-    display: Option<(u64, f64)>,
+    display: Option<f64>,
+    history: VecDeque<f64>,
     failure: Option<String>,
     font: HFONT,
+    number_font: HFONT,
     brush: HBRUSH,
+    icon: HICON,
     dpi: u32,
-    cell: i32,
-    line: i32,
     dragging: bool,
-    animation: usize,
+    released: Option<Instant>,
     system_motion: bool,
 }
 
 impl WindowState {
     unsafe fn font(&mut self, hwnd: HWND) -> Result<()> {
         self.dpi = GetDpiForWindow(hwnd).max(96);
-        let font = CreateFontW(
-            -((12 * self.dpi / 96) as i32),
-            0,
-            0,
-            0,
-            400,
-            0,
-            0,
-            0,
-            DEFAULT_CHARSET as u32,
-            0,
-            0,
-            CLEARTYPE_QUALITY as u32,
-            FIXED_PITCH as u32,
-            wide("Consolas").as_ptr(),
-        );
+        let create = |height, weight| {
+            CreateFontW(
+                -self.px(height),
+                0,
+                0,
+                0,
+                weight,
+                0,
+                0,
+                0,
+                DEFAULT_CHARSET as u32,
+                0,
+                0,
+                CLEARTYPE_QUALITY as u32,
+                DEFAULT_PITCH as u32,
+                wide("Segoe UI").as_ptr(),
+            )
+        };
+        let font = create(11, 400);
         ensure!(!font.is_null(), "Cannot create the FPS overlay font");
+        let dc = GetDC(hwnd);
+        if dc.is_null() {
+            DeleteObject(font);
+            bail!("Cannot measure the FPS number font");
+        }
+        let mut number_font = null_mut();
+        for height in (12..=28).rev() {
+            let candidate = create(height, 600);
+            if candidate.is_null() {
+                break;
+            }
+            let previous = SelectObject(dc, candidate);
+            let mut bounds = zeroed();
+            let measured = GetTextExtentPoint32W(dc, wide("8888+").as_ptr(), 5, &mut bounds);
+            SelectObject(dc, previous);
+            if measured != 0 && bounds.cx <= self.px(89) && bounds.cy <= self.px(33) {
+                number_font = candidate;
+                break;
+            }
+            DeleteObject(candidate);
+            if measured == 0 {
+                break;
+            }
+        }
+        ReleaseDC(hwnd, dc);
+        if number_font.is_null() {
+            DeleteObject(font);
+            bail!("Cannot fit the FPS number font in the overlay");
+        }
         if !self.font.is_null() {
             DeleteObject(self.font);
         }
+        if !self.number_font.is_null() {
+            DeleteObject(self.number_font);
+        }
         self.font = font;
-        let dc = GetDC(hwnd);
-        ensure!(!dc.is_null(), "Cannot measure the FPS overlay font");
-        let old = SelectObject(dc, font);
-        let mut metrics: TEXTMETRICW = zeroed();
-        let measured = GetTextMetricsW(dc, &mut metrics);
-        SelectObject(dc, old);
-        ReleaseDC(hwnd, dc);
-        ensure!(measured != 0, "Cannot measure the FPS overlay glyphs");
-        self.cell = metrics.tmAveCharWidth.max(1);
-        self.line = (metrics.tmHeight + metrics.tmExternalLeading).max(1);
+        self.number_font = number_font;
         Ok(())
     }
 
+    fn px(&self, logical: i32) -> i32 {
+        (logical * self.dpi as i32 + 48) / 96
+    }
+
     fn size(&self) -> (i32, i32) {
-        (48 * self.cell, 17 * self.line)
+        (self.px(190), self.px(70))
+    }
+
+    unsafe fn round_edges(&self, hwnd: HWND) -> Result<()> {
+        let (width, height) = self.size();
+        let radius = self.px(18);
+        let region = CreateRoundRectRgn(0, 0, width + 1, height + 1, radius, radius);
+        ensure!(!region.is_null(), "Cannot round the FPS overlay edge");
+        if SetWindowRgn(hwnd, region, 1) == 0 {
+            DeleteObject(region);
+            bail!("Cannot apply the FPS overlay edge");
+        }
+        Ok(())
     }
 
     fn motion(&self) -> bool {
-        self.system_motion && !REDUCED_MOTION.load(Ordering::Acquire)
+        self.system_motion
     }
 
     unsafe fn paint(&self, hwnd: HWND, dc: HDC) {
         let mut rect: RECT = zeroed();
         GetClientRect(hwnd, &mut rect);
-        FillRect(dc, &rect, self.brush);
-        let border = if self.dragging {
-            AMBER
-        } else {
-            61 | (64 << 8) | (58 << 16)
-        };
-        SetDCBrushColor(dc, border);
-        FrameRect(dc, &rect, GetStockObject(DC_BRUSH) as HBRUSH);
-        let old = SelectObject(dc, self.font);
-        SetBkMode(dc, TRANSPARENT as i32);
-        let x = self.cell * 2;
-        self.text(dc, x, 0, "NIGHTOWL  /  PRESENT FPS", IVORY);
-        self.text(
-            dc,
-            x,
-            1,
-            &self.name.chars().take(42).collect::<String>(),
-            MUTED,
-        );
-        self.text(
-            dc,
-            x,
-            2,
-            &format!("PID {}  |  Drag to move  |  Esc close", self.pid),
-            MUTED,
-        );
-        let number = self
-            .display
-            .map_or("---".into(), |(_, fps)| format!("{:.0}", fps.min(99999.0)));
-        for (row, text) in digits(&number).iter().enumerate() {
-            self.text(dc, x, 4 + row as i32, text, AMBER);
+        let buffer = CreateCompatibleDC(dc);
+        if buffer.is_null() {
+            self.draw(dc, &rect);
+            return;
         }
-        self.text(dc, x + 25 * self.cell, 6, "PRESENT", IVORY);
-        self.text(
-            dc,
-            x + 25 * self.cell,
-            7,
-            if self.display.is_some_and(|(_, fps)| fps > 99999.0) {
-                "FPS >"
-            } else {
-                "FPS"
-            },
-            IVORY,
-        );
-        let status = match self.display {
-            Some((chain, _)) => format!("Swapchain 0x{chain:X}"),
-            None => "Waiting for game frames...".into(),
-        };
-        self.text(dc, x, 10, &status, MUTED);
-        let pose = if self.dragging && self.motion() {
-            self.animation
-        } else {
-            0
-        };
-        for (row, text) in owl(pose).iter().enumerate() {
-            self.text(dc, x + 23 * self.cell, 11 + row as i32, text, AMBER);
+        let bitmap = CreateCompatibleBitmap(dc, rect.right, rect.bottom);
+        if bitmap.is_null() {
+            DeleteDC(buffer);
+            self.draw(dc, &rect);
+            return;
         }
-        SelectObject(dc, old);
+        let old = SelectObject(buffer, bitmap);
+        self.draw(buffer, &rect);
+        BitBlt(dc, 0, 0, rect.right, rect.bottom, buffer, 0, 0, SRCCOPY);
+        SelectObject(buffer, old);
+        DeleteObject(bitmap);
+        DeleteDC(buffer);
     }
 
-    unsafe fn text(&self, dc: HDC, x: i32, row: i32, text: &str, color: u32) {
+    unsafe fn draw(&self, dc: HDC, rect: &RECT) {
+        FillRect(dc, rect, self.brush);
+        let pen = SelectObject(dc, GetStockObject(DC_PEN));
+        let brush = SelectObject(dc, GetStockObject(DC_BRUSH));
+        SetDCPenColor(
+            dc,
+            drag_border(
+                self.dragging,
+                self.released.map(|t| t.elapsed()),
+                self.motion(),
+            ),
+        );
+        SetDCBrushColor(dc, BACKGROUND);
+        RoundRect(dc, 0, 0, rect.right, rect.bottom, self.px(18), self.px(18));
+        DrawIconEx(
+            dc,
+            self.px(10),
+            self.px(5),
+            self.icon,
+            self.px(14),
+            self.px(14),
+            0,
+            null_mut(),
+            DI_NORMAL,
+        );
+        let font = SelectObject(dc, self.font);
+        SetBkMode(dc, TRANSPARENT as i32);
+        self.text(dc, [29, 5, 180, 19], &self.name, MUTED);
+        SelectObject(dc, self.number_font);
+        self.text(dc, [10, 19, 99, 52], &format_fps(self.display), IVORY);
+        SelectObject(dc, self.font);
+        self.text(dc, [100, 34, 125, 48], "FPS", MUTED);
+        let live = self.display.is_some();
+        SetDCPenColor(dc, if live { AMBER } else { MUTED });
+        SetDCBrushColor(dc, if live { AMBER } else { BACKGROUND });
+        Ellipse(dc, self.px(11), self.px(57), self.px(17), self.px(63));
+        self.text(
+            dc,
+            [24, 53, 180, 66],
+            if live { "Live" } else { "Waiting for frames" },
+            MUTED,
+        );
+        if self.history.len() >= 2 {
+            SetDCPenColor(dc, BORDER);
+            MoveToEx(dc, self.px(130), self.px(47), null_mut());
+            LineTo(dc, self.px(180), self.px(47));
+            let peak = self.history.iter().copied().fold(1.0, f64::max);
+            let points: Vec<_> = self
+                .history
+                .iter()
+                .enumerate()
+                .map(|(i, fps)| POINT {
+                    x: self.px(130) + i as i32 * self.px(50) / (self.history.len() - 1) as i32,
+                    y: self.px(45) - (fps / peak * self.px(18) as f64).round() as i32,
+                })
+                .collect();
+            SetDCPenColor(dc, AMBER);
+            Polyline(dc, points.as_ptr(), points.len() as i32);
+        }
+        SelectObject(dc, font);
+        SelectObject(dc, brush);
+        SelectObject(dc, pen);
+    }
+
+    unsafe fn text(&self, dc: HDC, bounds: [i32; 4], text: &str, color: u32) {
         SetTextColor(dc, color);
         let text = wide(text);
-        TextOutW(
+        let mut rect = RECT {
+            left: self.px(bounds[0]),
+            top: self.px(bounds[1]),
+            right: self.px(bounds[2]),
+            bottom: self.px(bounds[3]),
+        };
+        DrawTextW(
             dc,
-            x,
-            (row + 1) * self.line,
             text.as_ptr(),
             text.len() as i32 - 1,
+            &mut rect,
+            DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS,
         );
     }
 }
@@ -728,10 +798,59 @@ impl Drop for WindowState {
             if !self.font.is_null() {
                 DeleteObject(self.font);
             }
+            if !self.number_font.is_null() {
+                DeleteObject(self.number_font);
+            }
             if !self.brush.is_null() {
                 DeleteObject(self.brush);
             }
+            if !self.icon.is_null() {
+                DestroyIcon(self.icon);
+            }
         }
+    }
+}
+
+fn drag_border(dragging: bool, released: Option<Duration>, motion: bool) -> u32 {
+    let remaining = if dragging {
+        DRAG_FADE
+    } else if motion {
+        released.map_or(Duration::ZERO, |elapsed| DRAG_FADE.saturating_sub(elapsed))
+    } else {
+        Duration::ZERO
+    };
+    let weight = remaining.as_millis() as u32;
+    let duration = DRAG_FADE.as_millis() as u32;
+    [0, 8, 16].into_iter().fold(0, |color, shift| {
+        let base = (BORDER >> shift) & 255;
+        let accent = (AMBER >> shift) & 255;
+        color | (((base * (duration - weight) + accent * weight) / duration) << shift)
+    })
+}
+
+fn clamped_position(rect: &RECT, work: &RECT) -> (i32, i32) {
+    (
+        rect.left.clamp(
+            work.left,
+            (work.right - (rect.right - rect.left)).max(work.left),
+        ),
+        rect.top.clamp(
+            work.top,
+            (work.bottom - (rect.bottom - rect.top)).max(work.top),
+        ),
+    )
+}
+
+unsafe fn clamp_to_monitor(rect: &mut RECT) {
+    let monitor = MonitorFromRect(rect, MONITOR_DEFAULTTONEAREST);
+    let mut info: MONITORINFO = zeroed();
+    info.cbSize = size_of::<MONITORINFO>() as u32;
+    if GetMonitorInfoW(monitor, &mut info) != 0 {
+        let (x, y) = clamped_position(rect, &info.rcWork);
+        rect.right += x - rect.left;
+        rect.bottom += y - rect.top;
+        rect.left = x;
+        rect.top = y;
     }
 }
 
@@ -748,6 +867,15 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, w: WPARAM, l: LP
     let cell = &*pointer;
     match message {
         WM_NCHITTEST => HTCAPTION as LRESULT,
+        WM_MOUSEACTIVATE => MA_NOACTIVATE as LRESULT,
+        WM_NCRBUTTONUP | WM_RBUTTONUP => {
+            PostMessageW(hwnd, WM_CLOSE, 0, 0);
+            0
+        }
+        WM_MOVING => {
+            clamp_to_monitor(&mut *(l as *mut RECT));
+            1
+        }
         WM_ERASEBKGND => 1,
         WM_KEYDOWN if w == 27 => {
             PostMessageW(hwnd, WM_CLOSE, 0, 0);
@@ -768,14 +896,20 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, w: WPARAM, l: LP
             let Ok(mut state) = cell.try_borrow_mut() else {
                 return 0;
             };
-            let mut close = state.stop.load(Ordering::Acquire);
-            if state.dragging && state.motion() {
-                state.animation = (state.animation + 1) % 4;
+            if w == 2 {
+                if !state.motion() || state.released.is_none_or(|t| t.elapsed() >= DRAG_FADE) {
+                    state.released = None;
+                    KillTimer(hwnd, 2);
+                }
+                InvalidateRect(hwnd, null(), 0);
+                return 0;
             }
+            let mut close = state.stop.load(Ordering::Acquire);
             let feed = state.capture.feed.clone();
             match feed.lock() {
                 Ok(mut feed) => {
-                    state.display = feed.meter.reading(Instant::now());
+                    state.display = feed.meter.reading(Instant::now()).map(|(_, fps)| fps);
+                    state.history.clone_from(feed.meter.history());
                     if let Some(error) = &feed.error {
                         state.failure = Some(error.clone());
                         close = true;
@@ -823,7 +957,8 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, w: WPARAM, l: LP
                 return 0;
             };
             state.dragging = true;
-            state.animation = 0;
+            state.released = None;
+            KillTimer(hwnd, 2);
             InvalidateRect(hwnd, null(), 0);
             0
         }
@@ -832,14 +967,22 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, w: WPARAM, l: LP
                 return 0;
             };
             state.dragging = false;
-            state.animation = 0;
+            state.released = None;
+            if state.motion() && SetTimer(hwnd, 2, 16, None) != 0 {
+                state.released = Some(Instant::now());
+            }
             InvalidateRect(hwnd, null(), 0);
             0
         }
         WM_SETTINGCHANGE => {
             if let Ok(mut state) = cell.try_borrow_mut() {
                 state.system_motion = system_motion();
+                if !state.motion() {
+                    state.released = None;
+                    KillTimer(hwnd, 2);
+                }
             }
+            InvalidateRect(hwnd, null(), 0);
             0
         }
         WM_DPICHANGED => {
@@ -849,19 +992,36 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, w: WPARAM, l: LP
             if let Err(error) = state.font(hwnd) {
                 state.failure = Some(error.to_string());
                 PostMessageW(hwnd, WM_CLOSE, 0, 0);
+                return 0;
             }
             let suggested = &*(l as *const RECT);
             let (width, height) = state.size();
+            let mut rect = RECT {
+                left: suggested.left,
+                top: suggested.top,
+                right: suggested.left + width,
+                bottom: suggested.top + height,
+            };
+            clamp_to_monitor(&mut rect);
             drop(state);
-            SetWindowPos(
+            let positioned = SetWindowPos(
                 hwnd,
                 HWND_TOPMOST,
-                suggested.left,
-                suggested.top,
+                rect.left,
+                rect.top,
                 width,
                 height,
                 SWP_NOACTIVATE,
             );
+            if let Ok(mut state) = cell.try_borrow_mut() {
+                if let Err(error) = (|| {
+                    ensure!(positioned != 0, "Cannot resize the FPS overlay");
+                    state.round_edges(hwnd)
+                })() {
+                    state.failure = Some(error.to_string());
+                    PostMessageW(hwnd, WM_CLOSE, 0, 0);
+                }
+            }
             0
         }
         WM_CLOSE => {
@@ -870,6 +1030,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, w: WPARAM, l: LP
         }
         WM_DESTROY => {
             KillTimer(hwnd, 1);
+            KillTimer(hwnd, 2);
             PostQuitMessage(0);
             0
         }
@@ -953,21 +1114,22 @@ fn window_thread(
             name: class.clone(),
             module,
         };
+        let icon = crate::resident::owl_icon()?;
         let state = StateOwner::new(WindowState {
             capture,
             stop: stop.clone(),
             hwnd: hwnd_slot.clone(),
             name: name.into(),
-            pid,
             display: None,
+            history: VecDeque::new(),
             failure: None,
             font: null_mut(),
+            number_font: null_mut(),
             brush: CreateSolidBrush(BACKGROUND),
+            icon,
             dpi: 96,
-            cell: 8,
-            line: 16,
             dragging: false,
-            animation: 0,
+            released: None,
             system_motion: system_motion(),
         });
         ensure!(
@@ -986,14 +1148,14 @@ fn window_thread(
         let work = monitor_info.rcWork;
         check_cancelled(&stop)?;
         let handle = CreateWindowExW(
-            WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
+            WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED,
             class.as_ptr(),
-            wide("NightOwl FPS - drag to move, Esc to close").as_ptr(),
+            wide("NightOwl FPS").as_ptr(),
             WS_POPUP,
             work.left,
             work.top,
-            384,
-            272,
+            190,
+            70,
             null_mut(),
             null_mut(),
             module,
@@ -1006,24 +1168,36 @@ fn window_thread(
         );
         let window = Window(handle);
         hwnd_slot.store(handle as usize, Ordering::Release);
+        ensure!(
+            SetLayeredWindowAttributes(handle, 0, 248, LWA_ALPHA) != 0,
+            "Cannot set the FPS overlay opacity"
+        );
         let (width, height, margin) = {
             let mut state = state.cell().borrow_mut();
             state.font(handle)?;
             let (width, height) = state.size();
             (width, height, (16 * state.dpi / 96) as i32)
         };
+        let mut position = RECT {
+            left: work.right - width - margin,
+            top: work.top + margin,
+            right: work.right - margin,
+            bottom: work.top + margin + height,
+        };
+        clamp_to_monitor(&mut position);
         ensure!(
             SetWindowPos(
                 handle,
                 HWND_TOPMOST,
-                (work.right - width - margin).max(work.left),
-                work.top + margin,
+                position.left,
+                position.top,
                 width,
                 height,
                 SWP_NOACTIVATE
             ) != 0,
             "Cannot position the FPS overlay"
         );
+        state.cell().borrow().round_edges(handle)?;
         ensure!(
             SetTimer(handle, 1, 250, None) != 0,
             "Cannot start the FPS overlay refresh timer"

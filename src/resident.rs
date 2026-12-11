@@ -10,6 +10,8 @@ use std::{
 #[cfg(windows)]
 mod native;
 #[cfg(windows)]
+pub(crate) use native::owl_icon;
+#[cfg(windows)]
 pub use native::{ensure_running, run, status, stop, terminal_session};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -18,7 +20,12 @@ pub struct Preferences {
     pub background: bool,
     pub autostart: bool,
     pub automatic_fps: bool,
-    pub animation: bool,
+    #[serde(
+        rename = "animation",
+        skip_serializing,
+        deserialize_with = "legacy_animation"
+    )]
+    pub(crate) legacy_animation: Option<()>,
     pub games: Vec<String>,
     pub startup_command: Option<String>,
 }
@@ -29,11 +36,17 @@ impl Default for Preferences {
             background: true,
             autostart: false,
             automatic_fps: false,
-            animation: true,
+            legacy_animation: None,
             games: Vec::new(),
             startup_command: None,
         }
     }
+}
+
+fn legacy_animation<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<Option<()>, D::Error> {
+    bool::deserialize(deserializer).map(|_| None)
 }
 
 impl Preferences {

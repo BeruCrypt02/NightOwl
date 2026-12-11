@@ -540,7 +540,6 @@ impl State {
                 return;
             }
         };
-        crate::fps::set_reduced_motion(!preferences.animation);
         if !preferences.background {
             unsafe {
                 PostMessageW(hwnd, WM_CLOSE, 0, 0);
@@ -671,57 +670,41 @@ fn icon_data(hwnd: HWND, icon: HICON) -> NOTIFYICONDATAW {
     for (slot, c) in data
         .szTip
         .iter_mut()
-        .zip("NightOwl | click to open | right-click for controls".encode_utf16())
+        .zip("NightOwl. Click to open. Right-click for controls.".encode_utf16())
     {
         *slot = c;
     }
     data
 }
 
-fn owl_icon() -> Result<HICON> {
-    const OWL: [&str; 16] = [
-        "                ",
-        " ##          ## ",
-        " ###        ### ",
-        " #### #### #### ",
-        "  ############  ",
-        "  ##  ####  ##  ",
-        "  ## S####S ##  ",
-        "  ############  ",
-        "   ####SS####   ",
-        "   ####SS####   ",
-        "    ########    ",
-        "     ######     ",
-        "      ####      ",
-        "    SSS  SSS    ",
-        "     S    S     ",
-        "                ",
-    ];
-    let mut mask = [0xff_u8; 32];
-    let mut pixels = [0_u8; 16 * 16 * 4];
-    for (y, line) in OWL.iter().enumerate() {
-        for (x, glyph) in line.bytes().enumerate() {
-            if glyph == b' ' {
-                continue;
-            }
-            mask[y * 2 + x / 8] &= !(0x80 >> (x % 8));
-            let offset = (y * 16 + x) * 4;
-            pixels[offset..offset + 4].copy_from_slice(if glyph == b'S' {
-                &[88, 169, 209, 255]
-            } else {
-                &[212, 222, 225, 255]
-            });
-        }
-    }
+pub(crate) fn owl_icon() -> Result<HICON> {
+    const ICO: &[u8] = include_bytes!("../../assets/nightowl.ico");
+    ensure!(
+        ICO.len() >= 22
+            && ICO[..6] == [0, 0, 1, 0, 1, 0]
+            && ICO[6..14] == [32, 32, 0, 0, 1, 0, 32, 0],
+        "Invalid embedded tray icon header"
+    );
+    let size = u32::from_le_bytes(ICO[14..18].try_into()?);
+    let offset = u32::from_le_bytes(ICO[18..22].try_into()?) as usize;
+    ensure!(
+        offset >= 22 && size > 0 && offset.checked_add(size as usize) == Some(ICO.len()),
+        "Invalid embedded tray icon bounds"
+    );
+    let image = &ICO[offset..];
+    ensure!(
+        image.starts_with(b"\x89PNG\r\n\x1a\n"),
+        "Invalid embedded tray icon image"
+    );
     let icon = unsafe {
-        CreateIcon(
-            GetModuleHandleW(null()),
-            16,
-            16,
+        CreateIconFromResourceEx(
+            image.as_ptr(),
+            size,
             1,
+            0x0003_0000,
             32,
-            mask.as_ptr(),
-            pixels.as_ptr(),
+            32,
+            LR_DEFAULTCOLOR,
         )
     };
     ensure!(!icon.is_null(), "Cannot create the tray owl icon");

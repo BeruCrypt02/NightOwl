@@ -53,6 +53,41 @@ pub fn write(subgroup: &str, setting: &str, state: &PowerValue) -> Result<()> {
     }
 }
 
+pub fn read_scheme(subgroup: &str, setting: &str, scheme: &str) -> Result<PowerValue> {
+    let subgroup = Guid::parse(subgroup).context("Invalid power subgroup GUID")?;
+    let setting = Guid::parse(setting).context("Invalid power setting GUID")?;
+    let scheme = Guid::parse(scheme).context("Invalid snapshot power scheme GUID")?;
+    #[cfg(windows)]
+    {
+        let (ac, dc) = native::Native.values(&scheme, &subgroup, &setting)?;
+        Ok(PowerValue {
+            scheme: scheme.to_string(),
+            ac,
+            dc,
+        })
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (subgroup, setting, scheme);
+        bail!("Power settings are available only on Windows")
+    }
+}
+
+pub fn write_scheme(subgroup: &str, setting: &str, state: &PowerValue) -> Result<()> {
+    let subgroup = Guid::parse(subgroup).context("Invalid power subgroup GUID")?;
+    let setting = Guid::parse(setting).context("Invalid power setting GUID")?;
+    let scheme = Guid::parse(&state.scheme).context("Invalid snapshot power scheme GUID")?;
+    #[cfg(windows)]
+    {
+        write_context_with(&native::Native, &subgroup, &setting, &scheme, state, false)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (subgroup, setting, scheme);
+        bail!("Power settings are available only on Windows")
+    }
+}
+
 pub fn check_applicability(subgroup: &str, setting: &str) -> Result<()> {
     let subgroup = Guid::parse(subgroup).context("Invalid power subgroup GUID")?;
     let setting = Guid::parse(setting).context("Invalid power setting GUID")?;
@@ -218,9 +253,24 @@ fn write_with(
     scheme: &Guid,
     state: &PowerValue,
 ) -> Result<()> {
-    require_active(api, scheme)?;
+    write_context_with(api, subgroup, setting, scheme, state, true)
+}
+
+#[cfg(windows)]
+fn write_context_with(
+    api: &impl Access,
+    subgroup: &Guid,
+    setting: &Guid,
+    scheme: &Guid,
+    state: &PowerValue,
+    require_current: bool,
+) -> Result<()> {
+    let active = api.active()?;
+    if require_current {
+        require_active(api, scheme)?;
+    }
     let (old_ac, old_dc) = api.values(scheme, subgroup, setting)?;
-    require_active(api, scheme)?;
+    require_active(api, &active)?;
     ensure!(
         state.dc == old_dc,
         "Power DC index changed externally; AC-only writes cannot change the battery setting"
@@ -231,13 +281,15 @@ fn write_with(
     let result = (|| {
         api.set_ac(scheme, subgroup, setting, state.ac)
             .context("Writing AC power index")?;
-        require_active(api, scheme)?;
+        require_active(api, &active)?;
         ensure!(
             api.values(scheme, subgroup, setting)? == (state.ac, old_dc),
             "Power values changed externally after the AC write"
         );
-        api.activate(scheme).context("Applying power indexes")?;
-        require_active(api, scheme)?;
+        if active == *scheme {
+            api.activate(scheme).context("Applying power indexes")?;
+        }
+        require_active(api, &active)?;
         ensure!(
             api.values(scheme, subgroup, setting)? == (state.ac, old_dc),
             "Power values changed externally during activation"

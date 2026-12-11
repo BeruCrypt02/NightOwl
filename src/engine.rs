@@ -14,6 +14,26 @@ const MAX_FILE: u64 = 8 * 1024 * 1024;
 const MAX_VALUE: usize = 1024 * 1024;
 const MAX_ENTRIES: usize = 512;
 
+mod backup;
+pub use backup::{BackupInfo, BackupPlan};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OperationPhase {
+    Writing,
+    Verified,
+    Restoring,
+    Restored,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OperationEvent {
+    pub id: &'static str,
+    pub phase: OperationPhase,
+    pub completed: usize,
+    pub total: usize,
+    pub value: Snapshot,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", deny_unknown_fields)]
 enum Target {
@@ -114,6 +134,8 @@ struct Entry {
     before: Snapshot,
     after: Snapshot,
     progress: Progress,
+    #[serde(default)]
+    pending_write: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -132,6 +154,7 @@ impl Journal {
     }
 }
 
+#[derive(Clone)]
 pub struct Engine<B: Backend> {
     backend: B,
     catalog: Vec<Tweak>,
@@ -196,6 +219,14 @@ impl<B: Backend> Engine<B> {
     }
 
     pub fn apply(&self, rows: &[PlanRow]) -> Result<usize> {
+        self.apply_with_progress(rows, |_| {})
+    }
+
+    pub fn apply_with_progress(
+        &self,
+        rows: &[PlanRow],
+        mut report: impl FnMut(OperationEvent),
+    ) -> Result<usize> {
         let _lock = self.lock()?;
         self.validate_catalog()?;
         let existing = self.load()?;
@@ -271,6 +302,7 @@ impl<B: Backend> Engine<B> {
                     before: before.clone(),
                     after: after.clone(),
                     progress: Progress::Pending,
+                    pending_write: false,
                 });
             }
         }
@@ -288,9 +320,10 @@ impl<B: Backend> Engine<B> {
         };
         ensure!(!journal.identity.is_empty(), "Native identity is empty");
         self.save(&journal)?;
-        let result = self.apply_entries(&mut journal);
+        let result = self.apply_entries(&mut journal, &mut report);
         if let Err(error) = result {
-            return match self.restore_entries(&mut journal) {
+            return match self.restore_entries(&mut journal, &mut report) {
+                Ok(0) => Err(error.context("Apply failed; no attempted changes required rollback")),
                 Ok(_) => Err(error.context("Apply failed; attempted changes were rolled back")),
                 Err(rollback) => Err(error.context(format!(
                     "Apply failed; recovery remains outstanding: {rollback:#}"
@@ -301,10 +334,14 @@ impl<B: Backend> Engine<B> {
     }
 
     pub fn restore(&self) -> Result<usize> {
+        self.restore_with_progress(|_| {})
+    }
+
+    pub fn restore_with_progress(&self, mut report: impl FnMut(OperationEvent)) -> Result<usize> {
         let _lock = self.lock()?;
         self.validate_catalog()?;
         match self.load()? {
-            Some(mut journal) => self.restore_entries(&mut journal),
+            Some(mut journal) => self.restore_entries(&mut journal, &mut report),
             None => Ok(0),
         }
     }
@@ -353,36 +390,87 @@ impl<B: Backend> Engine<B> {
         Ok(())
     }
 
-    fn apply_entries(&self, journal: &mut Journal) -> Result<()> {
-        for index in 0..journal.entries.len() {
+    fn apply_entries(
+        &self,
+        journal: &mut Journal,
+        report: &mut dyn FnMut(OperationEvent),
+    ) -> Result<()> {
+        let total = journal.entries.len();
+        for index in 0..total {
             let tweak = self.find(&journal.entries[index].id)?;
             self.backend.check_applicability(tweak)?;
             ensure!(
-                self.backend.read(tweak)? == journal.entries[index].before,
+                self.read_entry(&journal.entries[index], journal.version)?
+                    == journal.entries[index].before,
                 "Setting changed since preview: {}",
                 tweak.id
             );
             journal.entries[index].progress = Progress::Attempted;
+            journal.entries[index].pending_write = true;
             if let Err(error) = self.save(journal) {
                 journal.entries[index].progress = Progress::Pending;
                 return Err(error);
             }
-            self.backend
-                .write(tweak, &journal.entries[index].after)
+            if let Err(error) = (|| -> Result<()> {
+                ensure!(
+                    self.read_entry(&journal.entries[index], journal.version)?
+                        == journal.entries[index].before,
+                    "Setting changed while saving attempted marker: {}",
+                    tweak.id
+                );
+                Ok(())
+            })() {
+                journal.entries[index].progress = Progress::Pending;
+                journal.entries[index].pending_write = false;
+                if let Err(persist) = self.save(journal) {
+                    journal.entries[index].progress = Progress::Attempted;
+                    journal.entries[index].pending_write = true;
+                    return Err(error.context(format!(
+                        "Could not persist the unowned conflict: {persist:#}"
+                    )));
+                }
+                return Err(error);
+            }
+            journal.entries[index].pending_write = false;
+            report(OperationEvent {
+                id: tweak.id,
+                phase: OperationPhase::Writing,
+                completed: index,
+                total,
+                value: journal.entries[index].after.clone(),
+            });
+            self.write_entry(tweak, &journal.entries[index].after, journal.version)
                 .with_context(|| format!("Writing {}", tweak.id))?;
             ensure!(
-                self.backend.read(tweak)? == journal.entries[index].after,
+                self.read_entry(&journal.entries[index], journal.version)?
+                    == journal.entries[index].after,
                 "Readback differs from intended value: {}",
                 tweak.id
             );
             journal.entries[index].progress = Progress::Applied;
             self.save(journal)?;
+            report(OperationEvent {
+                id: tweak.id,
+                phase: OperationPhase::Verified,
+                completed: index + 1,
+                total,
+                value: journal.entries[index].after.clone(),
+            });
         }
         Ok(())
     }
 
-    fn restore_entries(&self, journal: &mut Journal) -> Result<usize> {
+    fn restore_entries(
+        &self,
+        journal: &mut Journal,
+        report: &mut dyn FnMut(OperationEvent),
+    ) -> Result<usize> {
         let mut restored = 0;
+        let total = journal
+            .entries
+            .iter()
+            .filter(|entry| matches!(entry.progress, Progress::Attempted | Progress::Applied))
+            .count();
         let mut failures = Vec::new();
         for index in (0..journal.entries.len()).rev() {
             if !matches!(
@@ -399,28 +487,60 @@ impl<B: Backend> Engine<B> {
                     "Administrator privileges required: {}",
                     tweak.id
                 );
-                let current = self.backend.read(tweak)?;
+                let current = self.read_entry(entry, journal.version)?;
                 validate_snapshot(tweak, &current)?;
                 if current != entry.before {
+                    ensure!(!entry.pending_write, "Recovery conflict: {} has an unconfirmed interrupted write; originals are retained for manual review", tweak.id);
                     ensure!(
                         recoverable(entry, &current),
                         "Recovery conflict: {} changed externally",
                         tweak.id
                     );
                     let before = entry.before.clone();
+                    let previous_progress = entry.progress;
                     journal.entries[index].progress = Progress::Attempted;
-                    self.save(journal)?;
-                    self.backend
-                        .write(tweak, &before)
+                    if let Err(error) = self.save(journal) {
+                        journal.entries[index].progress = previous_progress;
+                        return Err(error);
+                    }
+                    if let Err(error) = (|| -> Result<()> {
+                        ensure!(
+                            self.read_entry(&journal.entries[index], journal.version)? == current,
+                            "Recovery conflict: {} changed while saving attempted marker",
+                            tweak.id
+                        );
+                        Ok(())
+                    })() {
+                        journal.entries[index].progress = previous_progress;
+                        self.save(journal)
+                            .context("Preserving ownership after a conflicted recovery marker")?;
+                        return Err(error);
+                    }
+                    report(OperationEvent {
+                        id: tweak.id,
+                        phase: OperationPhase::Restoring,
+                        completed: restored,
+                        total,
+                        value: journal.entries[index].before.clone(),
+                    });
+                    self.write_entry(tweak, &before, journal.version)
                         .with_context(|| format!("Restoring {}", tweak.id))?;
                     ensure!(
-                        self.backend.read(tweak)? == before,
+                        self.read_entry(&journal.entries[index], journal.version)? == before,
                         "Restoration readback failed: {}",
                         tweak.id
                     );
                 }
+                journal.entries[index].pending_write = false;
                 journal.entries[index].progress = Progress::Restored;
                 self.save(journal)?;
+                report(OperationEvent {
+                    id: tweak.id,
+                    phase: OperationPhase::Restored,
+                    completed: restored + 1,
+                    total,
+                    value: journal.entries[index].before.clone(),
+                });
                 Ok(())
             })();
             match result {
@@ -434,6 +554,23 @@ impl<B: Backend> Engine<B> {
             failures.join("; ")
         );
         Ok(restored)
+    }
+
+    fn read_entry(&self, entry: &Entry, version: u32) -> Result<Snapshot> {
+        let tweak = self.find(&entry.id)?;
+        if version == 2 {
+            self.backend.read_snapshot(tweak, Some(&entry.before))
+        } else {
+            self.backend.read(tweak)
+        }
+    }
+
+    fn write_entry(&self, tweak: &Tweak, snapshot: &Snapshot, version: u32) -> Result<()> {
+        if version == 2 {
+            self.backend.write_snapshot(tweak, snapshot)
+        } else {
+            self.backend.write(tweak, snapshot)
+        }
     }
 
     fn load(&self) -> Result<Option<Journal>> {
@@ -462,7 +599,10 @@ impl<B: Backend> Engine<B> {
         );
         let journal: Journal =
             serde_json::from_slice(&plain).context("Invalid recovery journal schema")?;
-        ensure!(journal.version == 1, "Unsupported recovery journal version");
+        ensure!(
+            matches!(journal.version, 1 | 2),
+            "Unsupported recovery journal version"
+        );
         ensure!(
             !journal.identity.is_empty() && journal.identity == self.backend.identity()?,
             "Recovery journal belongs to a different user or machine"
@@ -487,14 +627,22 @@ impl<B: Backend> Engine<B> {
             );
             validate_snapshot(tweak, &entry.before)?;
             validate_snapshot(tweak, &entry.after)?;
-            ensure!(
-                entry.before != entry.after
-                    && Snapshot::desired(tweak, &entry.before)? == entry.after,
-                "Altered intended recovery value: {}",
-                entry.id
-            );
+            ensure!(entry.before != entry.after, "Unchanged recovery value");
+            if journal.version == 1 {
+                ensure!(
+                    Snapshot::desired(tweak, &entry.before)? == entry.after,
+                    "Altered intended recovery value: {}",
+                    entry.id
+                );
+            } else {
+                backup::validate_transition(&entry.before, &entry.after)?;
+            }
         }
-        validate_power_batch(journal.entries.iter().map(|entry| entry.target.clone()))?;
+        if journal.version == 1 {
+            validate_power_batch(journal.entries.iter().map(|entry| entry.target.clone()))?;
+        } else {
+            backup::validate_order(&journal.entries)?;
+        }
         Ok(Some(journal))
     }
 
