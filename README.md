@@ -14,9 +14,53 @@ preferences, a tray companion and an optional FPS overlay. No account or paid fe
 ## NightOwl 0.1.2
 
 All 110 settings, rounded terminal controls and current-state `.nightowl`
-backups, with mouse-controlled Help, readable hardware cards and a centered
-photographed owl with a coordinated flight cycle. Existing `v0.1.0` and
+backups, with English/Arabic support, editable hardware recommendations,
+mouse-controlled Help, readable hardware cards and a centered photographed owl
+with a coordinated flight cycle. Existing `v0.1.0` and
 `v0.1.1` downloads retain their original contents.
+
+## Install and open with one command
+
+In PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/BeruCrypt02/NightOwl/v0.1.2/launch.ps1 | iex
+```
+
+In CMD:
+
+```bat
+powershell -NoProfile -Command "irm https://raw.githubusercontent.com/BeruCrypt02/NightOwl/v0.1.2/launch.ps1 | iex"
+```
+
+The bootstrap verifies the installer and release archive, installs under
+`%LOCALAPPDATA%\NightOwl\bin`, adds that directory to your user PATH, and opens
+the terminal interface. It does not apply tuning automatically. Afterwards run:
+
+```text
+nightowl
+```
+
+PowerShell opened through the direct `irm` command can use `nightowl` in the same
+session. After installing from CMD, open a new CMD window for the saved PATH.
+The installer preserves other PATH entries and recovery files. A different
+existing executable requires the restore/update steps below.
+
+## Language and recommendations
+
+Use **Language** on Home or **F2** to switch between English and Arabic. Arabic
+uses connected letters and bidirectional line layout; setting names, effects,
+cautions, Help and confirmations are translated. Technical identifiers and raw
+hardware/provider output keep their original values. Windows saves your language
+choice; preview mode changes it only for the current session. Use a terminal font
+with Arabic glyphs, such as the font fallback available in Windows Terminal.
+
+Choose **Recommended** to read the available hardware facts and a conservative
+checklist. Every suggestion explains why it was offered and what it changes.
+Uncheck anything you do not want, open **Details** for the effect and trade-off,
+then choose **Review**. Existing manual selections are retained. Recommendations
+do not write settings, invent benchmark scores or promise FPS gains. Missing
+hardware data remains unknown; Review checks applicability before Apply.
 
 ## Run this checkout
 
@@ -46,13 +90,14 @@ To install the pinned release, review the local
 [launch.ps1](launch.ps1) also pins downloads to `v0.1.2`. Both download from
 GitHub Releases. The installer
 verifies SHA-256, reuses an exact matching executable and refuses to overwrite
-another one. It opens in the same terminal when launched and does not elevate,
-change PATH or apply tweaks automatically.
+another one. It registers the user command and opens in the same terminal when
+launched. It does not elevate or apply tweaks automatically.
 
 Prefer a manual download? Get `nightowl-windows-x86_64.zip` and `SHA256SUMS` from
 [the pinned v0.1.2 release](https://github.com/BeruCrypt02/NightOwl/releases/tag/v0.1.2),
-verify the archive hash, extract to a new folder and run `nightowl.exe`. Existing
-published assets have their original contents.
+verify the archive hash, extract to a new folder and run `nightowl.exe`. The
+`v0.1.2` assets include the command installer, languages and recommendations;
+`v0.1.0` and `v0.1.1` retain their original contents.
 
 Requires **x64 Windows 10 build 17763+ or Windows 11**. Releases are unsigned.
 Some tuning options require an administrator terminal under the same Windows account.
@@ -190,6 +235,9 @@ portable installation and enable it again from the new location.
 Preferences, companion status and recovery stay in `%LOCALAPPDATA%\NightOwl`.
 Changes made through separate Windows tools, including file deletion, are
 outside NightOwl's recovery records.
+After removing the installation, remove only `%LOCALAPPDATA%\NightOwl\bin` from
+your user PATH in Windows Environment Variables. Keep recovery data until all
+outstanding restorations are verified.
 
 ## Hardware and trust
 

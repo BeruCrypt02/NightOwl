@@ -123,6 +123,74 @@ function Invoke-NightOwlExecutable([string]$Executable) {
     }
 }
 
+function Add-NightOwlPathEntry([string]$Value, [string]$Directory) {
+    foreach ($entry in ($Value -split ';')) {
+        $expanded = [Environment]::ExpandEnvironmentVariables($entry.Trim().Trim('"'))
+        if ($expanded.TrimEnd([char[]]@('\', '/')) -ieq $Directory.TrimEnd([char[]]@('\', '/'))) {
+            return $Value
+        }
+    }
+    $updated = if ([string]::IsNullOrEmpty($Value)) { $Directory } else { "$Value;$Directory" }
+    if ($updated.Length -gt 32766) { throw 'PATH is too long to add NightOwl without truncation.' }
+    return $updated
+}
+
+function Open-NightOwlUserEnvironment {
+    return [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+}
+
+function Send-NightOwlEnvironmentChange {
+    try {
+        if (-not ('NightOwl.Install.EnvironmentChange' -as [type])) {
+            Add-Type -Namespace NightOwl.Install -Name EnvironmentChange -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+public static extern System.IntPtr SendMessageTimeout(System.IntPtr window, uint message, System.UIntPtr wParam, string lParam, uint flags, uint timeout, out System.UIntPtr result);
+'@
+        }
+        $result = [UIntPtr]::Zero
+        $sent = [NightOwl.Install.EnvironmentChange]::SendMessageTimeout([IntPtr]0xffff, 0x1a, [UIntPtr]::Zero, 'Environment', 2, 1000, [ref]$result)
+        if ($sent -eq [IntPtr]::Zero) { throw 'Windows did not acknowledge the environment notification.' }
+    } catch {
+        Write-Warning "PATH was saved, but existing desktop apps were not notified: $($_.Exception.Message) Sign out and back in if a new terminal cannot find nightowl."
+    }
+}
+
+function Add-NightOwlCommand([string]$Directory) {
+    if ($Directory.Contains('%')) { throw 'NightOwl command directories containing % are not supported because Windows expands them in PATH.' }
+    if (-not [IO.Path]::IsPathRooted($Directory) -or $Directory.IndexOfAny([char[]]@(';', "`r", "`n")) -ge 0) {
+        throw 'NightOwl command directory must be an absolute path without PATH separators or newlines.'
+    }
+    $expectedExecutable = [IO.Path]::GetFullPath((Join-Path $Directory 'nightowl.exe'))
+    foreach ($command in (Get-Command nightowl -All -ErrorAction SilentlyContinue)) {
+        if ($command.CommandType -ne [Management.Automation.CommandTypes]::Application -or
+            -not [IO.Path]::GetFullPath($command.Path).Equals($expectedExecutable, [StringComparison]::OrdinalIgnoreCase)) {
+            throw 'A different nightowl command already exists. Remove or rename that command before registering NightOwl; PATH was left unchanged.'
+        }
+    }
+    $key = Open-NightOwlUserEnvironment
+    if ($null -eq $key) { throw 'The user environment registry key could not be opened.' }
+    $changed = $false
+    try {
+        $raw = $key.GetValue('Path', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        $kind = if ($null -eq $raw) { [Microsoft.Win32.RegistryValueKind]::ExpandString } else { $key.GetValueKind('Path') }
+        if ($kind -notin @([Microsoft.Win32.RegistryValueKind]::String, [Microsoft.Win32.RegistryValueKind]::ExpandString)) {
+            throw 'User PATH is not a registry string; it was left unchanged.'
+        }
+        $userPath = Add-NightOwlPathEntry $raw $Directory
+        $processPath = Add-NightOwlPathEntry $env:Path $Directory
+        if ($userPath -cne $raw) {
+            $key.SetValue('Path', $userPath, $kind)
+            if ($key.GetValue('Path', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) -cne $userPath) {
+                throw 'The user PATH update could not be verified.'
+            }
+            $changed = $true
+        }
+        $env:Path = $processPath
+    } finally { $key.Dispose() }
+    if ($changed) { Send-NightOwlEnvironmentChange }
+    Write-Host 'The nightowl command is ready in this PowerShell session and saved in your user PATH. Open a new CMD window when installing from CMD.'
+}
+
 function Install-NightOwl([string]$ReleaseVersion, [switch]$Launch) {
     $releaseBase = Get-NightOwlReleaseBase $ReleaseVersion
     $root = Get-NightOwlInstallRoot
@@ -164,10 +232,11 @@ function Install-NightOwl([string]$ReleaseVersion, [switch]$Launch) {
             [IO.File]::Move($payload, $destination)
             Write-Host "Installed NightOwl $ReleaseVersion to $destination"
         }
+        Add-NightOwlCommand $bin
         if ($Launch) {
             Invoke-NightOwlExecutable $destination
         } else {
-            Write-Host 'No tuning was applied. Recovery files were left untouched. Run with -Launch when ready.'
+            Write-Host 'Run nightowl to open the console. No tuning was applied; recovery files were left untouched.'
         }
     } finally {
         [Net.ServicePointManager]::SecurityProtocol = $previousTls

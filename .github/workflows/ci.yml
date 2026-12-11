@@ -119,5 +119,14 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          gh release create $env:RELEASE_TAG --verify-tag --title "NightOwl $env:RELEASE_TAG" --notes-file CHANGELOG.md dist/nightowl-windows-x86_64.zip dist/SHA256SUMS dist/install.ps1 dist/install.cmd dist/launch.ps1
+          $releases = gh api "repos/$env:GH_REPO/releases?per_page=100" --jq '.[].tag_name'
+          if ($LASTEXITCODE -ne 0) { throw 'Release lookup failed' }
+          if ($releases -contains $env:RELEASE_TAG) {
+            if ($env:RELEASE_TAG -cne 'v0.1.2') { throw 'Only the explicitly refreshed v0.1.2 release may replace assets' }
+            gh release upload $env:RELEASE_TAG --clobber dist/nightowl-windows-x86_64.zip dist/SHA256SUMS dist/install.ps1 dist/install.cmd dist/launch.ps1
+            if ($LASTEXITCODE -ne 0) { throw 'Release asset update failed' }
+            gh release edit $env:RELEASE_TAG --title "NightOwl $env:RELEASE_TAG" --notes-file CHANGELOG.md
+          } else {
+            gh release create $env:RELEASE_TAG --verify-tag --title "NightOwl $env:RELEASE_TAG" --notes-file CHANGELOG.md dist/nightowl-windows-x86_64.zip dist/SHA256SUMS dist/install.ps1 dist/install.cmd dist/launch.ps1
+          }
           if ($LASTEXITCODE -ne 0) { throw 'Release publication failed' }

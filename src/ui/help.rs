@@ -14,6 +14,8 @@ const TOPICS: [HelpTopic; 8] = [
             ("Select > Review > Apply", "Start in Tweaks, read the effect and trade-off, then review your choices before applying. Opening NightOwl, choosing a setup and selecting a setting do not change Windows."),
             ("Recover before another batch", "Backups saves supported current settings. Undo last restores originals from the previous operation. Keep recovery data until restoration is verified."),
             ("Explore the other pages", "Hardware reads local component information. FPS controls the optional capture and visible tray companion. Keyboard lists shortcuts; Limits & safety explains platform and performance limits."),
+            ("Recommended", "Recommended reads observed hardware and selects optional preferences for review. Read each reason and effect, uncheck anything, then choose Review. It does not apply changes or promise higher FPS."),
+            ("Language / F2", "Use Language on Home or F2 to switch between English and Arabic. Windows saves the choice. Preview changes language only for the current session. Hardware/provider identifiers and exact values stay unchanged."),
         ],
         keys: &[
             ("B", "Open Tweaks."),
@@ -106,6 +108,7 @@ const TOPICS: [HelpTopic; 8] = [
             ("1 / 2 / 3", "Select a setup in Tweaks or Setups."),
             ("1-8", "Open a Help topic while in Help."),
             ("Q / Ctrl+Q", "Request exit; confirm Stay or Exit."),
+            ("F2 / N", "Switch language / open Recommended."),
         ],
     },
     HelpTopic {
@@ -142,10 +145,16 @@ impl App {
             let columns = Layout::horizontal([Constraint::Length(26), Constraint::Min(30)])
                 .spacing(1)
                 .split(area);
-            let items = TOPICS
-                .iter()
-                .enumerate()
-                .map(|(index, topic)| ListItem::new(format!("{}  {}", index + 1, topic.title)));
+            let items = TOPICS.iter().enumerate().map(|(index, topic)| {
+                ListItem::new(
+                    Line::from(i18n::line(&format!(
+                        "{}  {}",
+                        index + 1,
+                        i18n::translate(topic.title)
+                    )))
+                    .alignment(text_alignment()),
+                )
+            });
             let block = panel("Topics");
             let inner = block.inner(columns[0]);
             let mut state = ListState::default().with_selected(Some(self.help_topic));
@@ -196,9 +205,9 @@ impl App {
             };
             lines.push(Line::styled(
                 if status_color.is_some() {
-                    format!("● {heading}")
+                    format!("● {}", i18n::line(heading))
                 } else {
-                    (*heading).to_owned()
+                    i18n::line(heading)
                 },
                 Style::default()
                     .fg(status_color.unwrap_or(ACCENT))
@@ -213,7 +222,7 @@ impl App {
         if !topic.keys.is_empty() {
             lines.push(Line::default());
             lines.push(Line::styled(
-                "Keys",
+                i18n::line("Keys"),
                 Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
             ));
             let key_width = 16.min(usize::from(inner.width) / 2);
@@ -251,6 +260,7 @@ impl App {
         frame.render_widget(
             Paragraph::new(lines)
                 .block(panel(&title))
+                .alignment(text_alignment())
                 .scroll((self.scroll, 0)),
             article,
         );

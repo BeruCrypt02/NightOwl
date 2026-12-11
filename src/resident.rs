@@ -17,6 +17,7 @@ pub use native::{ensure_running, run, status, stop, terminal_session};
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Preferences {
+    pub language: crate::i18n::Language,
     pub background: bool,
     pub autostart: bool,
     pub automatic_fps: bool,
@@ -33,6 +34,7 @@ pub struct Preferences {
 impl Default for Preferences {
     fn default() -> Self {
         Self {
+            language: crate::i18n::Language::English,
             background: true,
             autostart: false,
             automatic_fps: false,

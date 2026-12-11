@@ -2,6 +2,11 @@
 
 ## 0.1.2
 
+- One-command PowerShell/CMD bootstrap and a persistent per-user `nightowl` command.
+- English/Arabic selection with connected Arabic letters and bidirectional terminal layout.
+- Hardware recommendations with factual reasons, editable selections and the existing review/apply checks.
+- The v0.1.2 assets are refreshed for these additions; v0.1.0 and v0.1.1 remain unchanged.
+
 - Help topics respond to the mouse wheel; articles have independent scrolling and clickable scroll controls.
 - Hardware cards use internal headings, wrapped summaries, selection cues and full-detail links, with responsive columns and visible scroll ranges.
 - Small volume capacities and free-space values use readable units instead of rounding to zero.

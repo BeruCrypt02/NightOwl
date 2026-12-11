@@ -23,7 +23,10 @@ a stable version, and verifies the archive against the matching `SHA256SUMS` ent
 ZIP entries are allowlisted; only root `nightowl.exe` is extracted with create-new
 semantics. Existing executables are not overwritten. Temporary downloads and any
 partially created executable are cleaned up on handled failures. Installation
-neither launches NightOwl nor changes tuning, elevation, PATH or recovery data.
+adds its verified bin directory to the current user's PATH, preserving existing
+entries and raw expandable registry values. The bootstrap explicitly launches
+the terminal interface; the installer alone launches only with `-Launch`.
+Installation does not change tuning, elevation, machine PATH or recovery data.
 
 A same-release checksum is integrity metadata, not independent publisher
 authentication. Neither the downloaded bootstrap script nor the executable is
