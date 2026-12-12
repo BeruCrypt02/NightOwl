@@ -11,26 +11,25 @@ preferences, a tray companion and an optional FPS overlay. No account or paid fe
 
 ![NightOwl terminal interface](assets/terminal-preview.svg)
 
-## NightOwl 0.1.2
+## NightOwl 0.1.3
 
-All 110 settings, rounded terminal controls and current-state `.nightowl`
-backups, with an English interface, editable hardware recommendations,
-mouse-controlled Help, readable hardware cards and a centered photographed owl
-with a coordinated flight cycle. Existing `v0.1.0` and
-`v0.1.1` downloads retain their original contents.
+Review new GitHub releases in a terminal popup, install verified updates and
+browse earlier automatic backups. All 110 settings, editable recommendations,
+mouse-controlled Help, hardware cards and the animated owl remain available.
+Published `v0.1.0`, `v0.1.1` and `v0.1.2` downloads keep their original contents.
 
 ## Install and open with one command
 
 In PowerShell:
 
 ```powershell
-irm https://raw.githubusercontent.com/BeruCrypt02/NightOwl/v0.1.2/launch.ps1 | iex
+irm https://raw.githubusercontent.com/BeruCrypt02/NightOwl/v0.1.3/launch.ps1 | iex
 ```
 
 In CMD:
 
 ```bat
-powershell -NoProfile -Command "irm https://raw.githubusercontent.com/BeruCrypt02/NightOwl/v0.1.2/launch.ps1 | iex"
+powershell -NoProfile -Command "irm https://raw.githubusercontent.com/BeruCrypt02/NightOwl/v0.1.3/launch.ps1 | iex"
 ```
 
 The bootstrap verifies the installer and release archive, installs under
@@ -43,8 +42,27 @@ nightowl
 
 PowerShell opened through the direct `irm` command can use `nightowl` in the same
 session. After installing from CMD, open a new CMD window for the saved PATH.
-The installer preserves other PATH entries and recovery files. A different
-existing executable requires the restore/update steps below.
+The installer preserves other PATH entries and recovery files. Close NightOwl
+and its tray companion before upgrading an existing installation.
+
+## Updates and What's new
+
+Starting with 0.1.3, NightOwl checks the latest stable release from
+`BeruCrypt02/NightOwl` on GitHub in the background. A new release opens a terminal
+popup with its version, size and release notes. **Later** is selected first.
+Choose **Install & restart** to download, verify and install it. The updater
+checks GitHub's SHA-256 digest and the release checksum manifest, waits for the
+console to close, stops the tray companion and keeps the previous executable
+beside the installed one before restarting. Preferences and recovery files stay
+in place. Finish an interrupted recovery before updating.
+
+Open **Updates** or press U to retry a failed/offline check. **What's new** is
+bundled and works offline; a new version shows it on first opening. GitHub sees
+the release check and download requests. Release notes are displayed as text.
+
+An older executable cannot show the new updater retroactively. Run the 0.1.3
+command above once to migrate a recognized official installation. Unknown or
+modified executables are refused; preserve them and install in a fresh folder.
 
 ## Recommendations
 
@@ -80,20 +98,20 @@ To install the pinned release, review the local
 [install.ps1](install.ps1) and run:
 
 ```powershell
-.\install.ps1 -Version v0.1.2 -Launch
+.\install.ps1 -Version v0.1.3 -Upgrade -Launch
 ```
 
-[launch.ps1](launch.ps1) also pins downloads to `v0.1.2`. Both download from
+[launch.ps1](launch.ps1) also pins downloads to `v0.1.3`. Both download from
 GitHub Releases. The installer
-verifies SHA-256, reuses an exact matching executable and refuses to overwrite
-another one. It registers the user command and opens in the same terminal when
+verifies SHA-256, reuses an exact matching executable and permits an explicit
+upgrade of recognized official builds. It registers the user command and opens in the same terminal when
 launched. It does not elevate or apply tweaks automatically.
 
 Prefer a manual download? Get `nightowl-windows-x86_64.zip` and `SHA256SUMS` from
-[the pinned v0.1.2 release](https://github.com/BeruCrypt02/NightOwl/releases/tag/v0.1.2),
+[the pinned v0.1.3 release](https://github.com/BeruCrypt02/NightOwl/releases/tag/v0.1.3),
 verify the archive hash, extract to a new folder and run `nightowl.exe`. The
-`v0.1.2` assets include the command installer and recommendations;
-`v0.1.0` and `v0.1.1` retain their original contents.
+`v0.1.3` assets include the updater, backup browser and recommendations;
+older published versions retain their original contents.
 
 Requires **x64 Windows 10 build 17763+ or Windows 11**. Releases are unsigned.
 Some tuning options require an administrator terminal under the same Windows account.
@@ -107,6 +125,8 @@ Some tuning options require an administrator terminal under the same Windows acc
 - An effect, trade-off, applicability check and source for each setting.
 - Exact original-state records, verified writes and conflict-aware restoration.
 - Save current supported settings to a `.nightowl` file and preview a restore.
+- Browse authenticated automatic backup history; review saved values before restoring.
+- Review GitHub release notes before installing an update, with manual retry and offline What's new.
 - Topic-based Help, an exit confirmation and progress based on actual operation events.
 - Twelve hardware sections: Windows version, CPU, graphics, memory, firmware,
   disks, volumes, network, displays, audio, battery and present devices.
@@ -225,14 +245,13 @@ instructions. Keep `%LOCALAPPDATA%\NightOwl\recovery.dpapi` until restoration is
 You can apply another batch after a verified success. Before replacing its
 recovery record, NightOwl saves and verifies the previous originals in
 `%LOCALAPPDATA%\NightOwl\backups\before-*.nightowl`. **Undo last** covers the
-latest operation; **Open backup** starts in the automatic-backup folder so you
-can review and restore earlier batches. If saving that backup fails, the new
+latest operation; the history list shows earlier saved batches and **Open backup**
+can load another file. Review and confirm before restoring. If saving a backup fails, the new
 batch is blocked and the previous recovery record stays intact.
 
-Restore changes you want to undo before an update or uninstalling. Disable launch at sign-in,
-exit the tray companion, close NightOwl, then move the old `bin\nightowl.exe`
-aside before installing a different version. The installer refuses to overwrite
-it. Startup points at the executable's current path; disable it before moving a
+Updating keeps your tuning choices and recovery data. Restore changes you want to
+undo before uninstalling. Disable launch at sign-in, exit the tray companion and
+close NightOwl before removing the executable. Startup points at the executable's current path; disable it before moving a
 portable installation and enable it again from the new location.
 
 Preferences, companion status and recovery stay in `%LOCALAPPDATA%\NightOwl`.

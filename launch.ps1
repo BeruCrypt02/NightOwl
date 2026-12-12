@@ -2,7 +2,7 @@
 & {
     Set-StrictMode -Version Latest
     $ErrorActionPreference = 'Stop'
-    $version = 'v0.1.2'
+    $version = 'v0.1.3'
     $releaseBase = "https://github.com/BeruCrypt02/NightOwl/releases/download/$version/"
     $temporary = Join-Path ([IO.Path]::GetTempPath()) ('nightowl-launch-' + [Guid]::NewGuid().ToString('N'))
     $previousTls = [Net.ServicePointManager]::SecurityProtocol
@@ -29,7 +29,7 @@
         if (-not $actual.Equals($expected, [StringComparison]::OrdinalIgnoreCase)) {
             throw 'Installer SHA-256 mismatch; nothing will be executed.'
         }
-        & ([scriptblock]::Create([IO.File]::ReadAllText($installer))) -Version $version -Launch
+        & ([scriptblock]::Create([IO.File]::ReadAllText($installer))) -Version $version -Launch -Upgrade
     } finally {
         [Net.ServicePointManager]::SecurityProtocol = $previousTls
         if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Recurse -Force }

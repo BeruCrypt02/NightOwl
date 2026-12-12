@@ -8,6 +8,7 @@ pub mod recommend;
 pub mod resident;
 pub mod system;
 pub mod ui;
+pub mod update;
 
 #[cfg(windows)]
 pub mod windows;

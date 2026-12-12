@@ -15,6 +15,7 @@ const TOPICS: [HelpTopic; 8] = [
             ("Keep originals", "Undo last covers the latest operation. Before another verified batch replaces it, earlier originals are saved in NightOwl's backups folder. Open backup starts there. Interrupted operations still require recovery first."),
             ("Explore the other pages", "Hardware reads local component information. FPS controls the optional capture and visible tray companion. Keyboard lists shortcuts; Limits & safety explains platform and performance limits."),
             ("Recommended", "Recommended reads observed hardware and selects optional preferences for review. Read each reason and effect, uncheck anything, then choose Review. It does not apply changes or promise higher FPS."),
+            ("Updates", "Updates checks official stable GitHub releases. A popup explains changes and download size before Install & restart; Later is selected first. Offline checks can be retried. What's new is bundled and opens after an upgrade."),
         ],
         keys: &[
             ("B", "Open Tweaks."),
@@ -52,6 +53,7 @@ const TOPICS: [HelpTopic; 8] = [
             ("Restore a snapshot", "Open backup only previews current and saved values. Restore backup asks for confirmation, saves the current values for Undo last, writes and verifies. A backup belongs to this Windows account and PC."),
             ("Undo the last operation", "Undo last restores saved originals for settings NightOwl attempted. Values changed elsewhere are conflicts and are left alone. Unconfirmed interrupted writes may need manual review. Keep recovery.dpapi until recovery is verified."),
             ("Before another batch", "Verified batches can continue; earlier originals are saved and verified in %LOCALAPPDATA%\\NightOwl\\backups before the recovery record is replaced. Open backup previews them. Interrupted operations must finish recovery first. Backups save settings, not personal files or a Windows disk image. Battery/DC values stay unchanged."),
+            ("Saved history", "Backups lists earlier automatic snapshots with authenticated dates and saved-setting counts. Use arrows or click a row, then Review saved. Restore still needs review and confirmation. Invalid files show their reason and are kept."),
         ],
         keys: &[
             ("K", "Open Backups."),

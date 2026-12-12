@@ -3,12 +3,19 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const MAGIC: &[u8] = b"NIGHTOWL\0\x01";
 const PURPOSE: &str = "NightOwl current-state snapshot";
+const MAX_HISTORY_ENTRIES: usize = 256;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BackupInfo {
     pub created: u64,
     pub saved: usize,
     pub skipped: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BackupHistoryEntry {
+    pub path: PathBuf,
+    pub info: std::result::Result<BackupInfo, String>,
 }
 
 #[derive(Clone, Debug)]
@@ -61,6 +68,51 @@ impl Backup {
 impl<B: Backend> Engine<B> {
     pub(crate) fn backup_directory(&self) -> PathBuf {
         self.directory.join("backups")
+    }
+
+    pub fn list_backups(&self) -> Result<Vec<BackupHistoryEntry>> {
+        self.validate_catalog()?;
+        let directory = self.backup_directory();
+        validate_ancestors(&directory)?;
+        let files = match fs::read_dir(&directory) {
+            Ok(files) => files,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(error).context("Reading backup history directory"),
+        };
+        let mut paths = Vec::new();
+        for (index, file) in files.enumerate() {
+            ensure!(
+                index < MAX_HISTORY_ENTRIES,
+                "Backup history directory exceeds the 256-entry limit; use Open file to review a backup"
+            );
+            let path = file.context("Reading backup history entry")?.path();
+            if path
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("nightowl"))
+            {
+                paths.push(path);
+            }
+        }
+        let mut history: Vec<_> = paths
+            .into_iter()
+            .map(|path| BackupHistoryEntry {
+                info: self
+                    .load_backup(&path)
+                    .map(|(backup, _)| backup.info())
+                    .map_err(|error| format!("{error:#}")),
+                path,
+            })
+            .collect();
+        history.sort_by(|left, right| {
+            right
+                .info
+                .as_ref()
+                .ok()
+                .map(|info| info.created)
+                .cmp(&left.info.as_ref().ok().map(|info| info.created))
+                .then_with(|| right.path.cmp(&left.path))
+        });
+        Ok(history)
     }
 
     pub fn create_backup(&self, path: &Path) -> Result<BackupInfo> {
@@ -445,6 +497,10 @@ fn validate_path(path: &Path) -> Result<()> {
             .is_some_and(|extension| extension.eq_ignore_ascii_case("nightowl")),
         "Backup file must use the .nightowl extension"
     );
+    validate_ancestors(path)
+}
+
+fn validate_ancestors(path: &Path) -> Result<()> {
     let absolute = if path.is_absolute() {
         path.to_path_buf()
     } else {

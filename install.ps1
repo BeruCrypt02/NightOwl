@@ -1,6 +1,6 @@
 #Requires -Version 5.1
 [CmdletBinding()]
-param([string]$Version = 'v0.1.2', [switch]$Launch)
+param([string]$Version = 'v0.1.3', [switch]$Launch, [switch]$Upgrade)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -191,10 +191,166 @@ function Add-NightOwlCommand([string]$Directory) {
     Write-Host 'The nightowl command is ready in this PowerShell session and saved in your user PATH. Open a new CMD window when installing from CMD.'
 }
 
-function Install-NightOwl([string]$ReleaseVersion, [switch]$Launch) {
+function Test-NightOwlPreviousHash([string]$Hash) {
+    return $Hash -in @('f7e2475ef7b5fa4e4c2e8ee4f903baa25270e306bcf421ed5f877b4d0eb5e2de',
+        'f521b3a628e0ce1cde6338738ce386a1331d9ac95ec0755a3dada0c7e2d47329',
+        '121d6822ed98628152784330443652f53e2061adfe5dbfbe63c58ff44693053d',
+        '9f6140b06f10b51068a1d386159a52a61f22a2fc94f0f14769ce502e242e88a9')
+}
+
+function Format-NightOwlInstallDiagnostic([string]$Text, [int]$Limit = 1536) {
+    $text = [regex]::Replace($Text, '\x1B(?:\][^\x07\x1B]*(?:\x07|\x1B\\)|\[[0-?]*[ -/]*[@-~])|[\p{Cc}\p{Cf}]', ' ')
+    return $text.Substring(0, [Math]::Min($text.Length, $Limit)).Trim()
+}
+
+function Invoke-NightOwlInstallCommand([string]$Executable, [ValidateSet('--version', '--update-preflight')][string]$Argument) {
+    $process = New-Object System.Diagnostics.Process
+    $process.StartInfo.FileName = $Executable
+    $process.StartInfo.Arguments = $Argument
+    $process.StartInfo.UseShellExecute = $false
+    $process.StartInfo.CreateNoWindow = $true
+    $process.StartInfo.RedirectStandardOutput = $true
+    $process.StartInfo.RedirectStandardError = $true
+    try {
+        if (-not $process.Start()) { throw "NightOwl $Argument did not start." }
+        $out = New-Object char[] 8193
+        $err = New-Object char[] 8193
+        $output = $process.StandardOutput.ReadBlockAsync($out, 0, $out.Length)
+        $errorOutput = $process.StandardError.ReadBlockAsync($err, 0, $err.Length)
+        $exited = $process.WaitForExit(10000)
+        $reason = ''
+        if (-not $exited) {
+            $reason = 'Command timed out.'
+            try { $process.Kill() }
+            catch { $reason += ' Kill failed: ' + (Format-NightOwlInstallDiagnostic $_.Exception.Message 512) }
+            try { $exited = $process.WaitForExit(2000) }
+            catch { $exited = $false; $reason += ' Exit wait failed: ' + (Format-NightOwlInstallDiagnostic $_.Exception.Message 512) }
+            if (-not $exited) { $reason += ' Could not confirm child termination; rollback is blocked.' }
+        }
+        $exit = 'unavailable'
+        if ($exited) {
+            $exit = $process.ExitCode
+            [Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]@($output, $errorOutput), 2000) | Out-Null
+        }
+        $stdout = if ($output.IsCompleted) { [string]::new($out, 0, $output.Result) } else { ([string]::new($out)).TrimEnd([char]0) }
+        $stderr = if ($errorOutput.IsCompleted) { [string]::new($err, 0, $errorOutput.Result) } else { ([string]::new($err)).TrimEnd([char]0) }
+        if ($stdout.Length -gt 8192 -or $stderr.Length -gt 8192) { $reason += ' Output limit exceeded.' }
+        $diagnostic = Format-NightOwlInstallDiagnostic ("NightOwl $Argument. $reason Exit $exit. stderr: " + (Format-NightOwlInstallDiagnostic $stderr) + ' stdout: ' + (Format-NightOwlInstallDiagnostic $stdout)) 4096
+        if ($reason -or $exit -ne 0) {
+            $failure = [InvalidOperationException]::new($diagnostic)
+            $failure.Data['NightOwlChildRunning'] = -not $exited
+            throw $failure
+        }
+        return @{ Output = $stdout; Diagnostic = $diagnostic }
+    } finally { $process.Dispose() }
+}
+
+function Get-NightOwlExecutableVersion([string]$Executable) {
+    $result = Invoke-NightOwlInstallCommand $Executable '--version'
+    if ($result.Output -cnotmatch '\ANightOwl ((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))\r?\n?\z') {
+        throw "Executable is not a stable official NightOwl console. $($result.Diagnostic)"
+    }
+    return 'v' + $Matches[1]
+}
+
+function Assert-NightOwlUpgradeClosed([string]$Executable) {
+    foreach ($process in (Get-Process -Name nightowl -ErrorAction SilentlyContinue)) {
+        try {
+            try { $processPath = $process.MainModule.FileName } catch { continue }
+            if ($processPath -ieq $Executable) { throw 'Close the NightOwl console and tray companion before upgrading; no process was terminated.' }
+        } finally { $process.Dispose() }
+    }
+    $file = [IO.File]::Open($Executable, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+    $file.Dispose()
+}
+
+function Invoke-NightOwlUpdatePreflight([string]$Payload) {
+    Invoke-NightOwlInstallCommand $Payload '--update-preflight' | Out-Null
+}
+
+function Update-NightOwlInstallation([string]$Executable, [string]$Payload, [string]$ReleaseVersion) {
+    $currentHash = (Get-FileHash -LiteralPath $Executable -Algorithm SHA256).Hash
+    if ($ReleaseVersion -cne 'v0.1.3' -or -not (Test-NightOwlPreviousHash $currentHash)) {
+        throw 'Upgrade accepts only a known official v0.1.2 executable for migration to v0.1.3; keep recovery files.'
+    }
+    $oldVersion = Get-NightOwlExecutableVersion $Executable
+    if ($oldVersion -cne 'v0.1.2' -or (Get-NightOwlExecutableVersion $Payload) -cne $ReleaseVersion) { throw 'Upgrade executable version mismatch.' }
+    Assert-NightOwlUpgradeClosed $Executable
+    $bin = Split-Path $Executable -Parent
+    $candidate = Join-Path $bin ('nightowl-upgrade-' + [Guid]::NewGuid().ToString('N') + '.exe')
+    $backup = Join-Path $bin ("nightowl-before-$oldVersion-" + [Guid]::NewGuid().ToString('N') + '.exe')
+    $expected = (Get-FileHash -LiteralPath $Payload -Algorithm SHA256).Hash
+    $locks = [Collections.Generic.List[IO.FileStream]]::new()
+    try {
+        if ([string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) { throw 'LOCALAPPDATA is unavailable.' }
+        $data = Join-Path $env:LOCALAPPDATA 'NightOwl'
+        Assert-NightOwlInstallPath $data
+        [IO.Directory]::CreateDirectory($data) | Out-Null
+        foreach ($name in @('console.lock', 'recovery.lock')) {
+            if ($name -ceq 'recovery.lock') { Invoke-NightOwlUpdatePreflight $Payload }
+            $lockPath = Join-Path $data $name
+            Assert-NightOwlInstallPath $lockPath
+            $lock = [IO.File]::Open($lockPath, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+            $locks.Add($lock)
+            $lock.Lock(0, 1)
+        }
+        [IO.File]::Copy($Payload, $candidate, $false)
+        Assert-NightOwlInstallPath $Executable
+        if ((Get-FileHash -LiteralPath $Executable -Algorithm SHA256).Hash -ine $currentHash -or
+            (Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash -ine $expected) { throw 'Executable changed before upgrade.' }
+        Assert-NightOwlUpgradeClosed $Executable
+        [IO.File]::Replace($candidate, $Executable, $backup)
+        if ((Get-FileHash -LiteralPath $Executable -Algorithm SHA256).Hash -ine $expected -or
+            (Get-NightOwlExecutableVersion $Executable) -cne $ReleaseVersion) { throw 'Installed upgrade verification failed.' }
+        Write-Host "Upgraded NightOwl to $ReleaseVersion; previous executable retained at $backup"
+    } catch {
+        $failure = $_
+        if ($failure.Exception.Data['NightOwlChildRunning']) {
+            throw "$($failure.Exception.Message) Original backup: $backup; destination: $Executable; candidate: $candidate"
+        }
+        Assert-NightOwlInstallPath $Executable
+        Assert-NightOwlInstallPath $backup
+        if ([IO.File]::Exists($backup)) {
+            if ((Get-FileHash -LiteralPath $backup -Algorithm SHA256).Hash -ine $currentHash) {
+                throw "Original backup hash mismatch: $backup. Destination and candidate retained: $Executable; $candidate"
+            }
+            $rollback = Join-Path $bin ('nightowl-rollback-' + [Guid]::NewGuid().ToString('N') + '.exe')
+            $failed = Join-Path $bin ('nightowl-failed-' + [Guid]::NewGuid().ToString('N') + '.exe')
+            try {
+                [IO.File]::Copy($backup, $rollback, $false)
+                if ((Get-FileHash -LiteralPath $rollback -Algorithm SHA256).Hash -ine $currentHash) { throw 'Rollback copy hash mismatch.' }
+                if (Test-Path -LiteralPath $Executable) {
+                    [IO.File]::Replace($rollback, $Executable, $failed)
+                } else {
+                    [IO.File]::Move($rollback, $Executable)
+                }
+                if ((Get-FileHash -LiteralPath $Executable -Algorithm SHA256).Hash -ine $currentHash) { throw 'Restored hash mismatch.' }
+            } catch {
+                throw "Rollback failed: $($_.Exception.Message) Original: $backup; destination: $Executable; rollback: $rollback; failed: $failed; candidate: $candidate"
+            }
+        } elseif (-not [IO.File]::Exists($Executable) -or (Get-FileHash -LiteralPath $Executable -Algorithm SHA256).Hash -ine $currentHash) {
+            throw "Original executable is missing or unverified: $Executable. Backup unavailable: $backup. Candidate retained: $candidate. $($failure.Exception.Message)"
+        }
+        throw "$($failure.Exception.Message) Original executable verified at $Executable; backup: $backup; candidate: $candidate"
+    } finally {
+        foreach ($lock in $locks) { $lock.Dispose() }
+    }
+}
+
+function Assert-NightOwlInstallPath([string]$Path) {
+    $current = $Path
+    while ($current) {
+        $item = Get-Item -LiteralPath $current -Force -ErrorAction SilentlyContinue
+        if ($null -ne $item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Installation path contains a link or reparse point.' }
+        $current = [IO.Path]::GetDirectoryName($current)
+    }
+}
+
+function Install-NightOwl([string]$ReleaseVersion, [switch]$Launch, [switch]$Upgrade) {
     $releaseBase = Get-NightOwlReleaseBase $ReleaseVersion
     $root = Get-NightOwlInstallRoot
     $bin = Join-Path $root 'bin'
+    Assert-NightOwlInstallPath $bin
     foreach ($directory in @($root, $bin)) {
         if (Test-Path -LiteralPath $directory) {
             $item = Get-Item -LiteralPath $directory -Force
@@ -224,7 +380,10 @@ function Install-NightOwl([string]$ReleaseVersion, [switch]$Launch) {
             }
             if ((Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash -cne
                 (Get-FileHash -LiteralPath $payload -Algorithm SHA256).Hash) {
-                throw 'A different nightowl.exe already exists. Close NightOwl, restore outstanding changes with that version, then move only bin\nightowl.exe aside before updating. Keep all recovery files.'
+                if (-not $Upgrade) {
+                    throw 'A different nightowl.exe already exists. Close NightOwl, restore outstanding changes with that version, then use -Upgrade for a known official v0.1.2 installation. Keep all recovery files.'
+                }
+                Update-NightOwlInstallation $destination $payload $ReleaseVersion
             }
             Write-Host "Verified existing NightOwl $ReleaseVersion at $destination"
         } else {
@@ -245,5 +404,5 @@ function Install-NightOwl([string]$ReleaseVersion, [switch]$Launch) {
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
-    Install-NightOwl $Version -Launch:$Launch
+    Install-NightOwl $Version -Launch:$Launch -Upgrade:$Upgrade
 }

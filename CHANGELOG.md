@@ -1,5 +1,15 @@
 # NightOwl changes
 
+## 0.1.3
+
+- Discover official stable GitHub releases in the background at startup. Review the version, download size and release notes in a terminal popup before choosing Install & restart; Later is selected first.
+- Download only after confirmation, verify GitHub's SHA-256 and the release manifest, preserve the previous executable and restart after closing the console and tray companion. Interrupted settings recovery blocks updates.
+- Retry failed or offline checks from Updates. Read the bundled What's new without a connection and see it when opening a new version for the first time.
+- Browse automatic backup history directly in Backups. Select a saved state, review exact values, then confirm restoration.
+- Upgrade recognized older installations with the v0.1.3 one-command bootstrap while keeping preferences, settings backups and recovery data.
+- Include the Windows owl/startup, consecutive-batch recovery, truthful Not attempted status and classic-console fixes from 0.1.2. All 110 settings remain available.
+- Keep the published v0.1.0, v0.1.1 and v0.1.2 downloads unchanged.
+
 ## 0.1.2
 
 - Fix the Windows startup crash caused by CRLF in bundled owl animation metadata; validate all 64 frames of both layouts in Windows CI.

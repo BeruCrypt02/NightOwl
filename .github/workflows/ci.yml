@@ -84,11 +84,119 @@ jobs:
             foreach ($frame in 0..63) {
               $preview = & $executable --preview --width $size[0] --height $size[1] --frame $frame
               if ($LASTEXITCODE -ne 0) { throw "Terminal preview failed at frame $frame" }
-              if (($preview -join "`n") -notmatch 'NightOwl 0\.1\.2' -or ($preview -join "`n") -notmatch 'Recommended') {
+              if (($preview -join "`n") -notmatch 'NightOwl 0\.1\.3' -or ($preview -join "`n") -notmatch 'Recommended') {
                 throw "Terminal preview is incomplete at frame $frame"
               }
             }
           }
+      - name: Verify Windows update replacement and rollback
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          . ./scripts/Update-NightOwl.ps1
+          $version = (& ./target/x86_64-pc-windows-msvc/release/nightowl.exe --version).Trim().Replace('NightOwl ', 'v')
+          $temporary = Join-Path $env:RUNNER_TEMP ('nightowl-update-' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $temporary | Out-Null
+          $installed = Join-Path $temporary 'nightowl.exe'
+          $payload = Join-Path $temporary 'payload.exe'
+          Copy-Item ./target/x86_64-pc-windows-msvc/release/nightowl.exe $installed
+          Copy-Item $installed $payload
+          $hash = (Get-FileHash $installed -Algorithm SHA256).Hash
+          Test-UpdatePe $installed
+          if ((Get-UpdateVersion $installed) -cne $version) { throw 'Native update version check failed' }
+          $backup = Set-UpdateExecutable $installed $payload $version $hash
+          if (-not (Test-Path -LiteralPath $backup) -or (Get-FileHash $backup -Algorithm SHA256).Hash -cne $hash) { throw 'Original executable backup failed' }
+          $failed = $false
+          try { Set-UpdateExecutable $installed $payload 'v999.0.0' $hash | Out-Null } catch { $failed = $true }
+          if (-not $failed -or (Get-FileHash $installed -Algorithm SHA256).Hash -cne $hash -or (Get-UpdateVersion $installed) -cne $version) { throw 'Native update rollback failed' }
+          $script:versionCheck = ${function:Get-UpdateVersion}
+          $script:versionProbes = 0
+          $script:missingDestination = $installed
+          $script:retainedCandidate = Join-Path $temporary 'retained-candidate.exe'
+          function Get-UpdateVersion([string]$Path) {
+            $script:versionProbes++
+            if ($Path -ieq $script:missingDestination -and $script:versionProbes -eq 2) {
+              [IO.File]::Move($Path, $script:retainedCandidate)
+              throw 'Simulated missing destination after replacement'
+            }
+            & $script:versionCheck $Path
+          }
+          try {
+            $refused = $false
+            try { Set-UpdateExecutable $installed $payload $version $hash | Out-Null } catch { $refused = $true }
+            if (-not $refused -or -not (Test-Path -LiteralPath $script:retainedCandidate) -or (Get-FileHash $installed -Algorithm SHA256).Hash -cne $hash) { throw 'Missing-destination recovery failed' }
+          } finally { Set-Item Function:\Get-UpdateVersion $script:versionCheck }
+          $locked = [IO.File]::Open($installed, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+          try {
+            $refused = $false
+            try { Wait-UpdateClosed $installed 1 } catch { $refused = $true }
+            if (-not $refused) { throw 'Locked executable must block updates' }
+          } finally { $locked.Dispose() }
+          if ((Get-FileHash $installed -Algorithm SHA256).Hash -cne $hash) { throw 'Lock refusal changed the executable' }
+          $zipped = Join-Path $temporary 'native.zip'
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [IO.Compression.ZipFile]::Open($zipped, [IO.Compression.ZipArchiveMode]::Create)
+          try { [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $payload, 'nightowl.exe') | Out-Null } finally { $archive.Dispose() }
+          $extracted = Join-Path $temporary 'extracted.exe'
+          Export-UpdateExecutable $zipped $extracted
+          if ((Get-FileHash $extracted -Algorithm SHA256).Hash -cne $hash) { throw 'ZIP extraction differs from the native executable' }
+          Write-Host 'Native Windows PE, version, backup, rollback, locked-file refusal and ZIP readback passed.'
+      - name: Verify Windows update recovery gate
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $previous = $env:LOCALAPPDATA
+          $temporary = Join-Path $env:RUNNER_TEMP ('nightowl-preflight-' + [Guid]::NewGuid().ToString('N'))
+          $executable = Join-Path $PWD 'target/x86_64-pc-windows-msvc/release/nightowl.exe'
+          try {
+            $env:LOCALAPPDATA = $temporary
+            $output = & $executable --update-preflight
+            if ($LASTEXITCODE -ne 0 -or $output -notmatch 'preflight passed') { throw 'Fresh update preflight failed' }
+            $journal = Join-Path $temporary 'NightOwl/recovery.dpapi'
+            [IO.File]::WriteAllText($journal, 'invalid recovery journal')
+            $before = (Get-FileHash -LiteralPath $journal -Algorithm SHA256).Hash
+            $process = Start-Process -FilePath $executable -ArgumentList '--update-preflight' -RedirectStandardError (Join-Path $temporary 'error.txt') -PassThru
+            try {
+              $null = $process.Handle
+              if (-not $process.WaitForExit(30000)) { $process.Kill(); $process.WaitForExit(); throw 'Preflight hung' }
+              if ($process.ExitCode -ne 1) { throw 'Invalid recovery journal did not block update' }
+            } finally { $process.Dispose() }
+            if ((Get-FileHash -LiteralPath $journal -Algorithm SHA256).Hash -cne $before) { throw 'Preflight modified the recovery journal' }
+            Write-Host 'Fresh update allowed; invalid recovery blocks update without changing saved bytes.'
+          } finally { $env:LOCALAPPDATA = $previous }
+      - name: Verify Windows 0.1.2 migration
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          . ./install.ps1 -Version v0.1.3
+          $previous = $env:LOCALAPPDATA
+          $temporary = Join-Path $env:RUNNER_TEMP ('nightowl-migration-' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $temporary | Out-Null
+          $archive = Join-Path $temporary 'old.zip'
+          $manifest = Join-Path $temporary 'SHA256SUMS'
+          $base = 'https://github.com/BeruCrypt02/NightOwl/releases/download/v0.1.2/'
+          Invoke-WebRequest -UseBasicParsing -Uri ($base + 'nightowl-windows-x86_64.zip') -OutFile $archive -TimeoutSec 60
+          Invoke-WebRequest -UseBasicParsing -Uri ($base + 'SHA256SUMS') -OutFile $manifest -TimeoutSec 60
+          Test-NightOwlArchiveHash $archive ([IO.File]::ReadAllText($manifest))
+          $installed = Join-Path $temporary 'nightowl.exe'
+          Export-NightOwlExecutable $archive $installed
+          $oldHash = (Get-FileHash -LiteralPath $installed -Algorithm SHA256).Hash
+          if (-not (Test-NightOwlPreviousHash $oldHash)) { throw 'Published migration input is not recognized' }
+          $payload = Join-Path $PWD 'target/x86_64-pc-windows-msvc/release/nightowl.exe'
+          try {
+            $env:LOCALAPPDATA = $temporary
+            Update-NightOwlInstallation $installed $payload 'v0.1.3'
+            if ((Get-FileHash -LiteralPath $installed -Algorithm SHA256).Hash -cne (Get-FileHash -LiteralPath $payload -Algorithm SHA256).Hash) { throw 'Native migration did not install the verified executable' }
+            $backup = @(Get-ChildItem -LiteralPath $temporary -Filter 'nightowl-before-*.exe')
+            if ($backup.Count -ne 1 -or (Get-FileHash -LiteralPath $backup[0].FullName -Algorithm SHA256).Hash -cne $oldHash) { throw 'Native migration lost its original' }
+            [IO.File]::Copy($backup[0].FullName, $installed, $true)
+            $journal = Join-Path $temporary 'NightOwl/recovery.dpapi'
+            [IO.File]::WriteAllText($journal, 'invalid recovery journal')
+            $refused = $false
+            try { Update-NightOwlInstallation $installed $payload 'v0.1.3' } catch { $refused = $true }
+            if (-not $refused -or (Get-FileHash -LiteralPath $installed -Algorithm SHA256).Hash -cne $oldHash) { throw 'Native migration bypassed recovery' }
+            Write-Host 'Published 0.1.2 migrated with its original preserved; unresolved recovery blocks migration.'
+          } finally { $env:LOCALAPPDATA = $previous }
       - name: Windows CLI smoke
         if: runner.os == 'Windows' && hashFiles('tests/**') != ''
         shell: pwsh
@@ -136,11 +244,12 @@ jobs:
           $releases = gh api "repos/$env:GH_REPO/releases?per_page=100" --jq '.[].tag_name'
           if ($LASTEXITCODE -ne 0) { throw 'Release lookup failed' }
           if ($releases -contains $env:RELEASE_TAG) {
-            if ($env:RELEASE_TAG -cne 'v0.1.2') { throw 'Only the explicitly refreshed v0.1.2 release may replace assets' }
-            gh release upload $env:RELEASE_TAG --clobber dist/nightowl-windows-x86_64.zip dist/SHA256SUMS dist/install.ps1 dist/install.cmd dist/launch.ps1
-            if ($LASTEXITCODE -ne 0) { throw 'Release asset update failed' }
-            gh release edit $env:RELEASE_TAG --title "NightOwl $env:RELEASE_TAG" --notes-file CHANGELOG.md
+            throw 'A published release already exists; its assets and metadata are immutable.'
           } else {
-            gh release create $env:RELEASE_TAG --verify-tag --title "NightOwl $env:RELEASE_TAG" --notes-file CHANGELOG.md dist/nightowl-windows-x86_64.zip dist/SHA256SUMS dist/install.ps1 dist/install.cmd dist/launch.ps1
+            $notes = ((Get-Content -LiteralPath CHANGELOG.md -Raw) -split '(?m)^## ')[1]
+            if (-not $notes.StartsWith($env:RELEASE_TAG.Substring(1))) { throw 'Current release notes do not match the tag.' }
+            $notesPath = Join-Path $env:RUNNER_TEMP 'nightowl-release-notes.md'
+            [IO.File]::WriteAllText($notesPath, $notes, [Text.UTF8Encoding]::new($false))
+            gh release create $env:RELEASE_TAG --verify-tag --title "NightOwl $env:RELEASE_TAG" --notes-file $notesPath dist/nightowl-windows-x86_64.zip dist/SHA256SUMS dist/install.ps1 dist/install.cmd dist/launch.ps1
           }
           if ($LASTEXITCODE -ne 0) { throw 'Release publication failed' }

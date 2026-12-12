@@ -15,7 +15,7 @@ const MAX_VALUE: usize = 1024 * 1024;
 const MAX_ENTRIES: usize = 512;
 
 mod backup;
-pub use backup::{BackupInfo, BackupPlan};
+pub use backup::{BackupHistoryEntry, BackupInfo, BackupPlan};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OperationPhase {
@@ -361,6 +361,15 @@ impl<B: Backend> Engine<B> {
         let _lock = self.lock()?;
         self.validate_catalog()?;
         Ok(self.load()?.is_some_and(|journal| journal.pending()))
+    }
+
+    pub fn prepare_update(&self) -> Result<File> {
+        let lock = self.lock()?;
+        self.validate_catalog()?;
+        if let Some(journal) = self.load()? {
+            journal.check_recovery()?;
+        }
+        Ok(lock)
     }
 
     fn find(&self, id: &str) -> Result<&Tweak> {

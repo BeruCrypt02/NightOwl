@@ -11,7 +11,7 @@ pub(super) struct OperationView {
 
 impl App {
     pub(super) fn request_exit(&mut self) -> Action {
-        if self.operation_busy || self.settings_busy {
+        if self.operation_busy || self.settings_busy || self.update_installing {
             self.hint = "Wait for the current operation to finish before exiting.".into();
         } else {
             self.exit_prompt = true;

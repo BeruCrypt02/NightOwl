@@ -314,7 +314,7 @@ fn apply_windows_inventory(info: &mut SystemInfo, stdout: &[u8]) {
 }
 
 #[cfg(windows)]
-fn run_inventory_command(
+pub(crate) fn run_inventory_command(
     command: &mut std::process::Command,
     timeout: std::time::Duration,
     max_bytes: usize,

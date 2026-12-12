@@ -42,11 +42,30 @@ fn run(args: &[String]) -> Result<()> {
                 "--background",
                 "--stop-background",
                 "--resident-status",
+                "--update-preflight",
             ]
             .contains(&arg.as_str())
         {
             bail!("Unknown option: {arg}. Use --help");
         }
+    }
+    if args.iter().any(|arg| arg == "--update-preflight") {
+        if args.len() != 1 {
+            bail!("Update preflight cannot be combined with other options");
+        }
+        #[cfg(windows)]
+        {
+            let engine = Engine::new(
+                nightowl::windows::NativeBackend::new()?,
+                catalog::all(),
+                system::data_directory()?,
+            );
+            let _recovery = engine.prepare_update()?;
+            println!("NightOwl update preflight passed");
+            return Ok(());
+        }
+        #[cfg(not(windows))]
+        bail!("Update preflight requires Windows");
     }
     if args.iter().any(|arg| arg == "--help" || arg == "-h") {
         println!(

@@ -1,5 +1,5 @@
 use crate::{
-    engine::{BackupInfo, BackupPlan, Engine, OperationEvent, OperationPhase},
+    engine::{BackupHistoryEntry, BackupInfo, BackupPlan, Engine, OperationEvent, OperationPhase},
     model::{
         Backend, Category, Hive, Operation, PlanRow, PlanStatus, RegistryValue, Risk, Snapshot,
         Tweak,
@@ -33,11 +33,13 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod backups;
 mod hardware;
 mod help;
 mod operation;
 mod owl;
 mod recommended;
+mod updates;
 use hardware::HardwareView;
 use operation::OperationView;
 
@@ -96,6 +98,8 @@ enum Page {
     Details,
     HardwareDetails,
     Recommended,
+    Updates,
+    WhatsNew,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -138,6 +142,14 @@ enum Control {
     ConfirmExit,
     CloseOperation,
     Recommendation(usize),
+    CheckUpdate,
+    ShowUpdate,
+    UpdateLater,
+    InstallUpdate,
+    BackupEntry(usize),
+    RefreshBackups,
+    ReviewHistory,
+    CloseNews,
 }
 
 #[derive(Debug)]
@@ -162,6 +174,10 @@ enum Action {
     SaveBackup,
     OpenBackup,
     RestoreBackup,
+    CheckUpdate,
+    StageUpdate,
+    ListBackups,
+    ReviewHistory(PathBuf),
 }
 
 pub struct App {
@@ -206,6 +222,17 @@ pub struct App {
     recommendations: RecommendationPlan,
     recommendations_seeded: bool,
     detail_origin: Page,
+    backup_history: Vec<BackupHistoryEntry>,
+    backup_history_notice: String,
+    update_release: Option<crate::update::Release>,
+    update_notice: String,
+    update_checking: bool,
+    update_installing: bool,
+    update_offer: bool,
+    update_pending_offer: bool,
+    update_selected: bool,
+    update_scroll: u16,
+    news_offer: bool,
 }
 
 impl App {
@@ -261,6 +288,22 @@ impl App {
             recommendations,
             recommendations_seeded: false,
             detail_origin: Page::Browse,
+            backup_history: Vec::new(),
+            backup_history_notice: "Open Backups to load saved history.".into(),
+            update_release: None,
+            update_notice: if demo {
+                "Demo: update checks and downloads are disabled."
+            } else {
+                "Checking official GitHub releases..."
+            }
+            .into(),
+            update_checking: false,
+            update_installing: false,
+            update_offer: false,
+            update_pending_offer: false,
+            update_selected: false,
+            update_scroll: 0,
+            news_offer: false,
         }
     }
 
@@ -366,7 +409,7 @@ impl App {
     }
 
     fn effect(&mut self, action: Action) -> Action {
-        if self.operation_busy {
+        if self.operation_busy || self.update_installing {
             self.hint = "An operation is running. Please wait for the result.".into();
             Action::None
         } else if self.demo {
@@ -397,6 +440,7 @@ impl App {
             Page::Review => self.plan.len(),
             Page::Recommended => self.recommendations.items.len(),
             Page::Tools => system::GUIDES.len(),
+            Page::Backups => self.backup_history.len(),
             _ => {
                 self.scroll = if down {
                     self.scroll.saturating_add(1)
@@ -427,6 +471,9 @@ impl App {
             return Action::None;
         }
         if let Some(action) = self.modal_key(key) {
+            return action;
+        }
+        if let Some(action) = self.update_key(key) {
             return action;
         }
         if key.modifiers.contains(KeyModifiers::CONTROL)
@@ -553,7 +600,17 @@ impl App {
                 return self.activate(Control::RefreshHardware)
             }
             KeyCode::Char('r' | 'R') => self.show(Page::Restore),
-            KeyCode::Char('K') => self.show(Page::Backups),
+            KeyCode::Char('K') => return self.activate(Control::Go(Page::Backups)),
+            KeyCode::Char('u' | 'U') => self.show(Page::Updates),
+            KeyCode::Char('c' | 'C') if self.page == Page::Updates => {
+                return self.activate(Control::CheckUpdate)
+            }
+            KeyCode::Enter if self.page == Page::Updates => {
+                return self.activate(Control::ShowUpdate)
+            }
+            KeyCode::Enter if self.page == Page::Backups => {
+                return self.activate(Control::ReviewHistory)
+            }
             KeyCode::Char('v' | 'V') if self.page == Page::Browse => {
                 return self.activate(Control::ViewSelected)
             }
@@ -662,6 +719,9 @@ impl App {
             }
             return Action::None;
         }
+        if self.update_offer || self.update_installing || self.news_offer {
+            return self.update_control(control);
+        }
         if self.operation.is_some() {
             if !self.operation_busy {
                 if control == Control::Go(Page::Restore) && self.operation_failed {
@@ -682,6 +742,9 @@ impl App {
                 if page == Page::Settings {
                     return self.setting(SettingAction::Read);
                 }
+                if page == Page::Backups {
+                    return self.effect(Action::ListBackups);
+                }
             }
             Control::Category(index) => {
                 self.category = index;
@@ -700,6 +763,20 @@ impl App {
                 self.scroll = 0;
                 self.toggle();
             }
+            Control::BackupEntry(index) => {
+                self.cursor = index;
+                self.scroll = 0;
+            }
+            Control::RefreshBackups => return self.effect(Action::ListBackups),
+            Control::ReviewHistory => {
+                if let Some(entry) = self.backup_history.get(self.cursor) {
+                    if entry.info.is_ok() {
+                        return self.effect(Action::ReviewHistory(entry.path.clone()));
+                    }
+                }
+                self.hint = "Select a valid saved backup to review.".into();
+            }
+            Control::CheckUpdate | Control::ShowUpdate => return self.update_control(control),
             Control::ReviewRow(index) => {
                 self.cursor = index;
                 self.scroll = 0;
@@ -826,6 +903,19 @@ impl App {
     }
 
     fn mouse(&mut self, event: MouseEvent) -> Action {
+        if (self.update_offer || self.update_installing || self.news_offer)
+            && matches!(
+                event.kind,
+                MouseEventKind::ScrollDown | MouseEventKind::ScrollUp
+            )
+        {
+            self.update_scroll = if event.kind == MouseEventKind::ScrollDown {
+                self.update_scroll.saturating_add(3)
+            } else {
+                self.update_scroll.saturating_sub(3)
+            };
+            return Action::None;
+        }
         if self.exit_prompt && !matches!(event.kind, MouseEventKind::Down(MouseButton::Left)) {
             return Action::None;
         }
@@ -886,6 +976,7 @@ impl App {
                             | Control::Recommendation(_)
                             | Control::ReviewRow(_)
                             | Control::Tool(_)
+                            | Control::BackupEntry(_)
                     )
                 ) {
                     self.move_cursor(down);
@@ -927,6 +1018,9 @@ impl App {
                     || (*control == Control::HelpTopic(self.help_topic) && self.page == Page::Help)
                     || (*control == Control::Stay && !self.exit_selected)
                     || (*control == Control::ConfirmExit && self.exit_selected);
+                let selected = selected
+                    || (*control == Control::UpdateLater && !self.update_selected)
+                    || (*control == Control::InstallUpdate && self.update_selected);
                 let rect = Rect::new(x, y, width, 3);
                 let style = if selected {
                     Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)
@@ -961,6 +1055,7 @@ impl App {
             ("FPS", Page::Settings),
             ("Tools", Page::Tools),
             ("Help", Page::Help),
+            ("Updates", Page::Updates),
         ];
         let all: Vec<_> = pages
             .iter()
@@ -973,7 +1068,9 @@ impl App {
             .iter()
             .position(|(_, page)| *page == self.page)
             .unwrap_or({
-                if self.page == Page::HardwareDetails {
+                if self.page == Page::WhatsNew {
+                    7
+                } else if self.page == Page::HardwareDetails {
                     3
                 } else if self.backup_review
                     || matches!(self.page, Page::Restore | Page::ConfirmBackup)
@@ -1063,6 +1160,8 @@ impl App {
                 ("Refresh".into(), Control::RefreshHardware),
             ],
             Page::Backups => vec![
+                ("Review saved".into(), Control::ReviewHistory),
+                ("Refresh".into(), Control::RefreshBackups),
                 ("Save backup".into(), Control::SaveBackup),
                 ("Open backup".into(), Control::OpenBackup),
                 ("Undo last".into(), Control::Go(Page::Restore)),
@@ -1108,6 +1207,16 @@ impl App {
                 ("Back".into(), Control::Go(Page::Home)),
             ],
             Page::Settings => vec![("Exit".into(), Control::Quit)],
+            Page::Updates => vec![
+                ("Check again".into(), Control::CheckUpdate),
+                ("View update".into(), Control::ShowUpdate),
+                ("What's new".into(), Control::Go(Page::WhatsNew)),
+            ],
+            Page::WhatsNew => vec![
+                ("What's new".into(), Control::Go(Page::WhatsNew)),
+                ("Updates".into(), Control::Go(Page::Updates)),
+                ("Home".into(), Control::Go(Page::Home)),
+            ],
             Page::Help => vec![
                 ("Scroll up".into(), Control::ScrollArticle(false)),
                 ("Scroll down".into(), Control::ScrollArticle(true)),
@@ -1185,6 +1294,7 @@ impl App {
                 centered(area, area.width.saturating_sub(2), 8),
             );
             self.draw_modal(frame);
+            self.draw_update_modal(frame);
             return;
         }
         let bounds = centered(area, area.width.min(160), area.height.min(56));
@@ -1250,10 +1360,9 @@ impl App {
             Page::Settings => self.settings(frame, rows[2]),
             Page::FpsConsent => scroll_text(frame, rows[2], "Enable automatic FPS?", "First use downloads PresentMon from its official release and verifies its checksum.\n\nNightOwl measures recognized games and your added executable names while the visible tray companion runs. Capture may require administrator privileges and adds some overhead.\n\nChoose Download and enable FPS to prepare PresentMon, enable capture and start the companion. You can keep using the terminal during the download.\n\nCancel leaves preferences unchanged. Turn Automatic FPS off on the FPS page to stop capture.", &mut self.scroll),
             Page::ConfirmAdvanced => scroll_text(frame, rows[2], "Confirm advanced changes", "Some selected settings disable Windows features or change system behavior.\n\nYou have already reviewed their current values, desired values and trade-offs. Confirm only if you want these advanced changes. Originals are saved before writing; a failed write triggers recovery.\n\nChoose Confirm advanced changes to continue, or Cancel to return to the review.", &mut self.scroll),
-            Page::Backups => {
-                let text = format!("Save current settings\nCreate a .nightowl file containing the Windows settings NightOwl can read. Choose where to keep it.\n\nRestore a saved backup\nOpen a .nightowl file, review the current and saved values, then confirm. Files belong to this Windows user and PC.\n\nEarlier batches\nBefore another verified batch, earlier originals are saved in %LOCALAPPDATA%\\NightOwl\\backups. Open backup starts in that folder.\n\nUndo last\nReturn to the values saved before the last NightOwl operation. Interrupted operations must finish recovery before new changes.\n\nThis saves supported settings, not your personal files or a Windows system image.\n\n{}", self.backup_summary);
-                scroll_text(frame, rows[2], "Backup & Restore", &text, &mut self.scroll);
-            }
+            Page::Backups => self.backups(frame,rows[2]),
+            Page::Updates => self.updates(frame,rows[2]),
+            Page::WhatsNew => scroll_text(frame,rows[2],"What's new",crate::update::WHATS_NEW,&mut self.scroll),
             Page::ConfirmBackup => scroll_text(frame, rows[2], "Restore this backup?", "The saved values will replace the current settings shown in your review.\n\nNightOwl saves the current values for Undo last before writing and verifies each result. If values have changed since review, reopen the backup.\n\nPower restores may select the saved plan. Present battery/DC values stay unchanged. Some captured settings require an administrator console. Interrupted operations need recovery first; earlier completed originals are kept as automatic backups.\n\nChoose Restore now only when you are ready. Cancel returns to the preview.", &mut self.scroll),
             Page::Setups => scroll_text(frame, rows[2], "Quick setups", "Gaming\nSelect Game Mode and a small set of graphics preferences.\n\nQuiet desktop\nSelect a quieter desktop with fewer visual effects.\n\nPrivacy\nSelect documented suggestion and advertising preferences.\n\nA setup only selects settings. Review every change before applying it.", &mut self.scroll),
             Page::Details => {
@@ -1274,6 +1383,7 @@ impl App {
             footer[1],
         );
         self.draw_modal(frame);
+        self.draw_update_modal(frame);
     }
 
     fn home(&mut self, frame: &mut Frame, area: Rect) {
@@ -2047,6 +2157,8 @@ enum BackupTask {
     Open,
     Restore(BackupPlan),
     Undo,
+    History,
+    ReviewHistory(PathBuf),
 }
 
 enum BackupOutcome {
@@ -2055,6 +2167,7 @@ enum BackupOutcome {
     Saved(PathBuf, BackupInfo),
     Reviewed(PathBuf, BackupPlan),
     Restored(usize),
+    History(Vec<BackupHistoryEntry>),
 }
 
 fn completed_backup(
@@ -2072,6 +2185,11 @@ fn backup_work<B: Backend>(
         let _ = progress.send(event);
     };
     match task {
+        BackupTask::History => Ok(BackupOutcome::History(engine.list_backups()?)),
+        BackupTask::ReviewHistory(path) => Ok(BackupOutcome::Reviewed(
+            path.clone(),
+            engine.review_backup(&path)?,
+        )),
         BackupTask::Apply(rows) => Ok(BackupOutcome::Applied(
             engine.apply_with_progress(&rows, report)?,
         )),
@@ -2218,6 +2336,26 @@ pub fn run<B: Backend + Clone + Send + 'static>(
         && std::env::var_os("WT_SESSION").is_none()
         && std::env::var_os("TERM_PROGRAM").is_none();
     app.scanning = true;
+    if !demo {
+        match crate::update::first_open() {
+            Ok(true) => app.news_offer = true,
+            Err(error) => app.update_notice = format!("Could not save What's new state: {error:#}"),
+            Ok(false) => {}
+        }
+    }
+    if !demo {
+        match crate::update::take_notice() {
+            Ok(Some(notice)) => {
+                app.notify(notice);
+            }
+            Err(error) => {
+                app.notify(format!(
+                    "Could not read the previous update result: {error:#}"
+                ));
+            }
+            Ok(None) => {}
+        }
+    }
     let (hardware_tx, hardware_rx) = mpsc::channel();
     let sender = hardware_tx.clone();
     std::thread::spawn(move || {
@@ -2225,6 +2363,17 @@ pub fn run<B: Backend + Clone + Send + 'static>(
     });
     let (settings_tx, settings_rx) = mpsc::channel();
     let (progress_tx, progress_rx) = mpsc::channel();
+    let mut update_worker: Option<
+        std::thread::JoinHandle<std::result::Result<crate::update::Staged, String>>,
+    > = None;
+    let (update_tx, update_rx) = mpsc::channel();
+    if !demo {
+        app.update_checking = true;
+        let sender = update_tx.clone();
+        std::thread::spawn(move || {
+            let _ = sender.send(crate::update::check().map_err(|e| format!("{e:#}")));
+        });
+    }
     let mut backup_worker: Option<
         std::thread::JoinHandle<std::result::Result<BackupOutcome, String>>,
     > = None;
@@ -2240,6 +2389,38 @@ pub fn run<B: Backend + Clone + Send + 'static>(
     let mut last_status = Instant::now();
     let mut dirty = true;
     loop {
+        if let Ok(result) = update_rx.try_recv() {
+            app.receive_update(result);
+            dirty = true;
+        }
+        if update_worker.as_ref().is_some_and(|w| w.is_finished()) {
+            let result = update_worker.take().unwrap().join().unwrap_or_else(|_| {
+                Err(
+                    "The update worker stopped unexpectedly; your current executable is retained."
+                        .into(),
+                )
+            });
+            let result = result.and_then(|staged| {
+                let recovery = engine
+                    .as_ref()
+                    .ok_or_else(|| "Updates require a Windows session".to_owned())?
+                    .prepare_update()
+                    .map_err(|e| format!("{e:#}"))?;
+                let result = crate::update::start_install(&staged).map_err(|e| format!("{e:#}"));
+                drop(recovery);
+                result
+            });
+            match result {
+                Ok(()) => break,
+                Err(error) => {
+                    app.update_installing = false;
+                    app.update_offer = false;
+                    app.show(Page::Updates);
+                    app.update_notice=format!("Update preparation failed: {error}\nYour current version and recovery files are retained. Check again to retry.");
+                    dirty = true;
+                }
+            }
+        }
         for event in progress_rx.try_iter() {
             app.operation_event(event);
             dirty = true;
@@ -2254,6 +2435,14 @@ pub fn run<B: Backend + Clone + Send + 'static>(
             }
             app.operation_busy = false;
             match result {
+                Ok(BackupOutcome::History(entries)) => {
+                    app.backup_history_notice = format!(
+                        "{} saved backups. Select one and choose Review saved.",
+                        entries.len()
+                    );
+                    app.backup_history = entries;
+                    app.cursor = app.cursor.min(app.backup_history.len().saturating_sub(1));
+                }
                 Ok(BackupOutcome::Cancelled) => app.hint = "Cancelled. Nothing changed.".into(),
                 Ok(BackupOutcome::Applied(count)) => {
                     app.selected.clear();
@@ -2288,6 +2477,13 @@ pub fn run<B: Backend + Clone + Send + 'static>(
                     backup_plan = None;
                     app.backup_review = false;
                     app.finish_operation(Ok(count));
+                }
+                Err(error) if app.page == Page::Backups && app.operation.is_none() => {
+                    app.status_error = true;
+                    app.backup_history_notice = format!("Backup operation failed: {error}");
+                    app.hint =
+                        "Backup operation failed. Files are retained; Refresh retries history."
+                            .into();
                 }
                 Err(error) => {
                     app.values.clear();
@@ -2336,6 +2532,9 @@ pub fn run<B: Backend + Clone + Send + 'static>(
             });
             last_status = Instant::now();
         }
+        let offered = app.update_offer;
+        app.maybe_offer_update();
+        dirty |= offered != app.update_offer;
         dirty |= app.advance_animation(start.elapsed());
         if dirty {
             read_current(&mut app, engine.as_ref());
@@ -2369,6 +2568,42 @@ pub fn run<B: Backend + Clone + Send + 'static>(
         dirty = true;
         match action {
             Action::None => {}
+            Action::CheckUpdate => {
+                app.update_checking = true;
+                let sender = update_tx.clone();
+                std::thread::spawn(move || {
+                    let _ = sender.send(crate::update::check().map_err(|e| format!("{e:#}")));
+                });
+            }
+            Action::StageUpdate => {
+                if app.operation_busy || app.settings_busy {
+                    app.update_notice =
+                        "Wait for the current operation to finish before updating.".into();
+                    continue;
+                }
+                let Some(release) = app.update_release.clone() else {
+                    continue;
+                };
+                let ready = engine
+                    .as_ref()
+                    .ok_or_else(|| anyhow::anyhow!("Updates require Windows"))
+                    .and_then(|e| e.prepare_update());
+                match ready {
+                    Err(error) => {
+                        app.update_offer = false;
+                        app.show(Page::Updates);
+                        app.update_notice = format!("Update blocked: {error:#}");
+                        continue;
+                    }
+                    Ok(lock) => drop(lock),
+                }
+                app.update_installing = true;
+                app.update_notice =
+                    "Downloading the reviewed release and verifying its checksum...".into();
+                update_worker = Some(std::thread::spawn(move || {
+                    crate::update::stage(&release).map_err(|e| format!("{e:#}"))
+                }));
+            }
             Action::Quit => {
                 if app.operation_busy || app.settings_busy {
                     app.hint = "Finishing the current operation before closing.".into();
@@ -2454,9 +2689,16 @@ pub fn run<B: Backend + Clone + Send + 'static>(
                     }
                 }
             }
-            Action::SaveBackup | Action::OpenBackup | Action::RestoreBackup | Action::Restore => {
+            Action::SaveBackup
+            | Action::OpenBackup
+            | Action::RestoreBackup
+            | Action::Restore
+            | Action::ListBackups
+            | Action::ReviewHistory(_) => {
                 if let Some(engine) = engine.as_ref().filter(|_| !app.operation_busy) {
                     let task = match action {
+                        Action::ListBackups => BackupTask::History,
+                        Action::ReviewHistory(path) => BackupTask::ReviewHistory(path),
                         Action::SaveBackup => BackupTask::Save,
                         Action::OpenBackup => BackupTask::Open,
                         Action::Restore => BackupTask::Undo,
