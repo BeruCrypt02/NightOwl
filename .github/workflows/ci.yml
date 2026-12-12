@@ -134,6 +134,7 @@ jobs:
           } finally { $locked.Dispose() }
           if ((Get-FileHash $installed -Algorithm SHA256).Hash -cne $hash) { throw 'Lock refusal changed the executable' }
           $zipped = Join-Path $temporary 'native.zip'
+          Add-Type -AssemblyName System.IO.Compression
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $archive = [IO.Compression.ZipFile]::Open($zipped, [IO.Compression.ZipArchiveMode]::Create)
           try { [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $payload, 'nightowl.exe') | Out-Null } finally { $archive.Dispose() }
