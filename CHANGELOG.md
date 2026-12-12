@@ -2,6 +2,11 @@
 
 ## 0.1.2
 
+- Fix the Windows startup crash caused by CRLF in bundled owl animation metadata; validate all 64 frames of both layouts in Windows CI.
+- Allow successive verified batches while preserving earlier originals as authenticated backups; interrupted recovery still blocks new changes.
+- Show untouched settings as Not attempted after failure, with direct access to Undo last.
+- Add first-use guidance and ASCII controls for the classic Windows console.
+
 - One-command PowerShell/CMD bootstrap and a persistent per-user `nightowl` command.
 - English-only interface; removed the language switch and Arabic rendering dependencies. Existing preferences remain readable.
 - Hardware recommendations with factual reasons, editable selections and the existing review/apply checks.

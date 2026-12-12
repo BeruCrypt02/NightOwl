@@ -209,8 +209,8 @@ and authentication decide whether NightOwl can restore it.
 
 Restoring power preferences may select the saved power plan and restores its
 supported AC settings; present battery/DC values stay unchanged. Captured
-administrator settings require an administrator console to restore. Finish any
-outstanding **Undo last** before another restore. This version can read the old
+administrator settings require an administrator console to restore. Recover any
+interrupted operation with **Undo last** before another changing operation. This version can read the old
 recovery journal; avoid switching builds while an operation still needs recovery.
 If an interrupted operation leaves a write unconfirmed, automatic Undo reports a
 conflict and retains its originals for manual review rather than guessing who
@@ -222,7 +222,14 @@ changed the setting. Do not delete recovery data to bypass that conflict.
 are reported as conflicts and left untouched. Follow each setting's restart
 instructions. Keep `%LOCALAPPDATA%\NightOwl\recovery.dpapi` until restoration is verified.
 
-Restore before a new batch, an update or uninstalling. Disable launch at sign-in,
+You can apply another batch after a verified success. Before replacing its
+recovery record, NightOwl saves and verifies the previous originals in
+`%LOCALAPPDATA%\NightOwl\backups\before-*.nightowl`. **Undo last** covers the
+latest operation; **Open backup** starts in the automatic-backup folder so you
+can review and restore earlier batches. If saving that backup fails, the new
+batch is blocked and the previous recovery record stays intact.
+
+Restore changes you want to undo before an update or uninstalling. Disable launch at sign-in,
 exit the tray companion, close NightOwl, then move the old `bin\nightowl.exe`
 aside before installing a different version. The installer refuses to overwrite
 it. Startup points at the executable's current path; disable it before moving a

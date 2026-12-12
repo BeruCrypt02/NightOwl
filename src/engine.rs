@@ -147,6 +147,17 @@ struct Journal {
 }
 
 impl Journal {
+    fn check_recovery(&self) -> Result<()> {
+        ensure!(!self.pending() || self.completed(), "A previous operation needs recovery. Open Backups > Undo last before applying more changes. Originals are retained.");
+        Ok(())
+    }
+
+    fn completed(&self) -> bool {
+        self.entries
+            .iter()
+            .all(|entry| entry.progress == Progress::Applied && !entry.pending_write)
+    }
+
     fn pending(&self) -> bool {
         self.entries
             .iter()
@@ -230,6 +241,9 @@ impl<B: Backend> Engine<B> {
         let _lock = self.lock()?;
         self.validate_catalog()?;
         let existing = self.load()?;
+        if let Some(journal) = &existing {
+            journal.check_recovery()?;
+        }
         validate_power_batch(rows.iter().map(|row| Target::of(&row.tweak)))?;
         let mut seen = HashSet::new();
         let mut targets = HashSet::new();
@@ -309,10 +323,7 @@ impl<B: Backend> Engine<B> {
         if entries.is_empty() {
             return Ok(0);
         }
-        ensure!(
-            !existing.is_some_and(|journal| journal.pending()),
-            "An outstanding recovery journal exists; restore it before applying more changes"
-        );
+        self.preserve_previous(existing.as_ref())?;
         let mut journal = Journal {
             version: 1,
             identity: self.backend.identity()?,

@@ -59,6 +59,10 @@ impl Backup {
 }
 
 impl<B: Backend> Engine<B> {
+    pub(crate) fn backup_directory(&self) -> PathBuf {
+        self.directory.join("backups")
+    }
+
     pub fn create_backup(&self, path: &Path) -> Result<BackupInfo> {
         let _lock = self.lock()?;
         self.validate_catalog()?;
@@ -136,6 +140,12 @@ impl<B: Backend> Engine<B> {
             entries,
             skipped,
         };
+        self.save_backup(path, &backup)
+    }
+
+    fn save_backup(&self, path: &Path, backup: &Backup) -> Result<BackupInfo> {
+        validate_path(path)?;
+        validate_capture_power(&backup.entries)?;
         ensure!(!backup.identity.is_empty(), "Native identity is empty");
         let plain = serde_json::to_vec(&backup)?;
         ensure!(
@@ -198,10 +208,9 @@ impl<B: Backend> Engine<B> {
         let _lock = self.lock()?;
         self.validate_catalog()?;
         let existing = self.load()?;
-        ensure!(
-            !existing.is_some_and(|journal| journal.pending()),
-            "An outstanding recovery journal exists; restore it before applying a backup"
-        );
+        if let Some(journal) = &existing {
+            journal.check_recovery()?;
+        }
         let (backup, protected) = self.load_backup(&plan.path)?;
         ensure!(
             protected == plan.protected && backup.info() == plan.info,
@@ -256,6 +265,7 @@ impl<B: Backend> Engine<B> {
             return Ok(0);
         }
         validate_order(&entries)?;
+        self.preserve_previous(existing.as_ref())?;
         let mut journal = Journal {
             version: 2,
             identity: self.backend.identity()?,
@@ -281,6 +291,49 @@ impl<B: Backend> Engine<B> {
             };
         }
         Ok(journal.entries.len())
+    }
+
+    pub(super) fn preserve_previous(&self, journal: Option<&Journal>) -> Result<()> {
+        let Some(journal) = journal.filter(|journal| journal.pending()) else {
+            return Ok(());
+        };
+        journal.check_recovery()?;
+        for entry in &journal.entries {
+            let current = self.read_entry(entry, journal.version)?;
+            ensure!(
+                current == entry.before || current == entry.after,
+                "Recovery conflict: {} changed externally. Open Backups > Undo last; originals are retained.",
+                entry.id
+            );
+        }
+        let directory = self.backup_directory();
+        validate_path(&directory.join("originals.nightowl"))?;
+        fs::create_dir_all(&directory).context("Creating automatic backup directory")?;
+        let time = SystemTime::now().duration_since(UNIX_EPOCH)?;
+        let path = directory.join(format!(
+            "before-{}-{}.nightowl",
+            time.as_secs(),
+            time.subsec_nanos()
+        ));
+        let backup = Backup {
+            purpose: PURPOSE.into(),
+            version: 1,
+            identity: journal.identity.clone(),
+            created: time.as_secs(),
+            entries: journal
+                .entries
+                .iter()
+                .map(|entry| Saved {
+                    id: entry.id.clone(),
+                    target: entry.target.clone(),
+                    snapshot: entry.before.clone(),
+                })
+                .collect(),
+            skipped: Vec::new(),
+        };
+        self.save_backup(&path, &backup)
+            .context("Preserving originals from the previous completed operation")?;
+        Ok(())
     }
 
     fn backup_rows(&self, backup: &Backup) -> Result<Vec<PlanRow>> {

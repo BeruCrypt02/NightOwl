@@ -165,6 +165,7 @@ enum Action {
 }
 
 pub struct App {
+    ascii: bool,
     catalog: Vec<Tweak>,
     hardware: HardwareView,
     category: usize,
@@ -215,6 +216,7 @@ impl App {
             preferences.background = false;
         }
         Self {
+            ascii: false,
             catalog,
             hardware: HardwareView::new(info),
             category: 0,
@@ -612,7 +614,10 @@ impl App {
             KeyCode::Enter if self.page == Page::FpsConsent => {
                 return self.setting(SettingAction::AutomaticFps(true))
             }
-            KeyCode::Enter if self.page == Page::Home => self.show(Page::Browse),
+            KeyCode::Enter if self.page == Page::Home => {
+                self.seed_recommendations();
+                self.show(Page::Recommended);
+            }
             KeyCode::Enter if self.page == Page::ConfirmAdvanced => {
                 return self.effect(Action::Apply(true))
             }
@@ -658,8 +663,13 @@ impl App {
             return Action::None;
         }
         if self.operation.is_some() {
-            if control == Control::CloseOperation && !self.operation_busy {
-                self.operation = None;
+            if !self.operation_busy {
+                if control == Control::Go(Page::Restore) && self.operation_failed {
+                    self.operation = None;
+                    self.show(Page::Restore);
+                } else if control == Control::CloseOperation {
+                    self.operation = None;
+                }
             }
             return Action::None;
         }
@@ -1132,6 +1142,26 @@ impl App {
     }
 
     pub fn draw(&mut self, frame: &mut Frame) {
+        self.draw_content(frame);
+        if self.ascii {
+            for cell in &mut frame.buffer_mut().content {
+                let symbol = match cell.symbol() {
+                    "╭" | "╮" | "╰" | "╯" | "┌" | "┐" | "└" | "┘" => "+",
+                    "─" => "-",
+                    "│" => "|",
+                    "✓" => "x",
+                    "●" => "*",
+                    "⚠" => "!",
+                    "→" => ">",
+                    "↶" => "<",
+                    _ => continue,
+                };
+                cell.set_symbol(symbol);
+            }
+        }
+    }
+
+    fn draw_content(&mut self, frame: &mut Frame) {
         if self.page == Page::Recommended {
             self.seed_recommendations();
         }
@@ -1221,10 +1251,10 @@ impl App {
             Page::FpsConsent => scroll_text(frame, rows[2], "Enable automatic FPS?", "First use downloads PresentMon from its official release and verifies its checksum.\n\nNightOwl measures recognized games and your added executable names while the visible tray companion runs. Capture may require administrator privileges and adds some overhead.\n\nChoose Download and enable FPS to prepare PresentMon, enable capture and start the companion. You can keep using the terminal during the download.\n\nCancel leaves preferences unchanged. Turn Automatic FPS off on the FPS page to stop capture.", &mut self.scroll),
             Page::ConfirmAdvanced => scroll_text(frame, rows[2], "Confirm advanced changes", "Some selected settings disable Windows features or change system behavior.\n\nYou have already reviewed their current values, desired values and trade-offs. Confirm only if you want these advanced changes. Originals are saved before writing; a failed write triggers recovery.\n\nChoose Confirm advanced changes to continue, or Cancel to return to the review.", &mut self.scroll),
             Page::Backups => {
-                let text = format!("Save current settings\nCreate a .nightowl file containing the Windows settings NightOwl can read. Choose where to keep it.\n\nRestore a saved backup\nOpen a .nightowl file, review the current and saved values, then confirm. Files belong to this Windows user and PC.\n\nUndo last\nReturn to the values saved before the last NightOwl operation.\n\nThis saves supported settings, not your personal files or a Windows system image.\n\n{}", self.backup_summary);
+                let text = format!("Save current settings\nCreate a .nightowl file containing the Windows settings NightOwl can read. Choose where to keep it.\n\nRestore a saved backup\nOpen a .nightowl file, review the current and saved values, then confirm. Files belong to this Windows user and PC.\n\nEarlier batches\nBefore another verified batch, earlier originals are saved in %LOCALAPPDATA%\\NightOwl\\backups. Open backup starts in that folder.\n\nUndo last\nReturn to the values saved before the last NightOwl operation. Interrupted operations must finish recovery before new changes.\n\nThis saves supported settings, not your personal files or a Windows system image.\n\n{}", self.backup_summary);
                 scroll_text(frame, rows[2], "Backup & Restore", &text, &mut self.scroll);
             }
-            Page::ConfirmBackup => scroll_text(frame, rows[2], "Restore this backup?", "The saved values will replace the current settings shown in your review.\n\nNightOwl saves the current values for Undo last before writing and verifies each result. If values have changed since review, reopen the backup.\n\nPower restores may select the saved plan. Present battery/DC values stay unchanged. Some captured settings require an administrator console. Complete outstanding Undo last before restoring another backup.\n\nChoose Restore now only when you are ready. Cancel returns to the preview.", &mut self.scroll),
+            Page::ConfirmBackup => scroll_text(frame, rows[2], "Restore this backup?", "The saved values will replace the current settings shown in your review.\n\nNightOwl saves the current values for Undo last before writing and verifies each result. If values have changed since review, reopen the backup.\n\nPower restores may select the saved plan. Present battery/DC values stay unchanged. Some captured settings require an administrator console. Interrupted operations need recovery first; earlier completed originals are kept as automatic backups.\n\nChoose Restore now only when you are ready. Cancel returns to the preview.", &mut self.scroll),
             Page::Setups => scroll_text(frame, rows[2], "Quick setups", "Gaming\nSelect Game Mode and a small set of graphics preferences.\n\nQuiet desktop\nSelect a quieter desktop with fewer visual effects.\n\nPrivacy\nSelect documented suggestion and advertising preferences.\n\nA setup only selects settings. Review every change before applying it.", &mut self.scroll),
             Page::Details => {
                 let text = self.focused_tweak()
@@ -1266,19 +1296,21 @@ impl App {
         }
         frame.render_widget(
             Paragraph::new(vec![
-                Line::from("Make Windows feel like yours.")
-                    .style(Style::default().fg(FOREGROUND).add_modifier(Modifier::BOLD)),
-                Line::from("Select  >  Review  >  Apply").style(Style::default().fg(MUTED)),
-                Line::from(""),
                 Line::from(if self.selected.is_empty() {
                     format!(
-                        "{} settings to explore. Start with a quick setup.",
+                        "{} settings to explore. Make Windows yours.",
                         self.catalog.len()
                     )
                 } else {
                     format!("{} selected. Ready for your review.", self.selected.len())
                 })
                 .style(Style::default().fg(ACCENT)),
+                Line::from("Start with Recommended. Uncheck anything.")
+                    .style(Style::default().fg(FOREGROUND)),
+                Line::from("Review > Apply. Nothing changes until Apply.")
+                    .style(Style::default().fg(MUTED)),
+                Line::from("Enter: Recommended / Mouse: buttons / ?: Help")
+                    .style(Style::default().fg(MUTED)),
             ])
             .alignment(Alignment::Center),
             rows[2],
@@ -2044,14 +2076,14 @@ fn backup_work<B: Backend>(
             engine.apply_with_progress(&rows, report)?,
         )),
         BackupTask::Save => {
-            let Some(path) = crate::dialogs::backup_file(true)? else {
+            let Some(path) = crate::dialogs::backup_file(true, &engine.backup_directory())? else {
                 return Ok(BackupOutcome::Cancelled);
             };
             let info = engine.create_backup(&path)?;
             Ok(BackupOutcome::Saved(path, info))
         }
         BackupTask::Open => {
-            let Some(path) = crate::dialogs::backup_file(false)? else {
+            let Some(path) = crate::dialogs::backup_file(false, &engine.backup_directory())? else {
                 return Ok(BackupOutcome::Cancelled);
             };
             let plan = engine.review_backup(&path)?;
@@ -2182,6 +2214,9 @@ pub fn run<B: Backend + Clone + Send + 'static>(
         .as_ref()
         .is_some_and(|engine| engine.backend().is_admin());
     let mut app = App::new(catalog, SystemInfo::pending(), demo, admin);
+    app.ascii = cfg!(windows)
+        && std::env::var_os("WT_SESSION").is_none()
+        && std::env::var_os("TERM_PROGRAM").is_none();
     app.scanning = true;
     let (hardware_tx, hardware_rx) = mpsc::channel();
     let sender = hardware_tx.clone();

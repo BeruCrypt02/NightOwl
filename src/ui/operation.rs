@@ -126,6 +126,12 @@ impl App {
         }
         if let Some(view) = self.operation.as_mut() {
             match key.code {
+                KeyCode::Char('r' | 'R')
+                    if !self.operation_busy && matches!(view.outcome, Some(Err(_))) =>
+                {
+                    self.operation = None;
+                    self.show(Page::Restore);
+                }
                 KeyCode::Esc | KeyCode::Enter if !self.operation_busy => self.operation = None,
                 KeyCode::Down | KeyCode::PageDown => view.scroll = view.scroll.saturating_add(3),
                 KeyCode::Up | KeyCode::PageUp => view.scroll = view.scroll.saturating_sub(3),
@@ -298,6 +304,7 @@ impl App {
                 Some(OperationPhase::Restored) => ("↶ Restored", ACCENT),
                 Some(phase) => (phase_label(*phase), ACCENT),
                 None if row.status != PlanStatus::Change => ("Skipped", MUTED),
+                None if view.outcome.is_some() => ("Not attempted", MUTED),
                 None => ("Waiting", MUTED),
             };
             add(format!("{state}  {}", row.tweak.name), color);
@@ -312,7 +319,12 @@ impl App {
             rows[0],
         );
         if view.outcome.is_some() {
-            self.buttons(frame, rows[1], &[("Done".into(), Control::CloseOperation)]);
+            let failed = matches!(view.outcome, Some(Err(_)));
+            let mut controls = vec![("Done".into(), Control::CloseOperation)];
+            if failed {
+                controls.push(("Undo last / R".into(), Control::Go(Page::Restore)));
+            }
+            self.buttons(frame, rows[1], &controls);
         } else {
             frame.render_widget(
                 Paragraph::new("● Working / PgUp PgDn scroll")

@@ -1,13 +1,13 @@
 use anyhow::Result;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[cfg(windows)]
-pub fn backup_file(save: bool) -> Result<Option<PathBuf>> {
+pub fn backup_file(save: bool, directory: &Path) -> Result<Option<PathBuf>> {
     use anyhow::{bail, ensure};
     use std::{
         ffi::OsString,
         mem::{size_of, zeroed},
-        os::windows::ffi::OsStringExt,
+        os::windows::ffi::{OsStrExt, OsStringExt},
     };
     use windows_sys::Win32::UI::{Controls::Dialogs::*, WindowsAndMessaging::GetForegroundWindow};
     let mut path = vec![0_u16; 32768];
@@ -31,6 +31,10 @@ pub fn backup_file(save: bool) -> Result<Option<PathBuf>> {
     .collect();
     let extension: Vec<_> = "nightowl\0".encode_utf16().collect();
     let mut dialog: OPENFILENAMEW = unsafe { zeroed() };
+    let initial: Vec<_> = directory.as_os_str().encode_wide().chain(Some(0)).collect();
+    if !save && directory.is_dir() {
+        dialog.lpstrInitialDir = initial.as_ptr();
+    }
     dialog.lStructSize = size_of::<OPENFILENAMEW>() as u32;
     dialog.hwndOwner = unsafe { GetForegroundWindow() };
     dialog.lpstrFilter = filter.as_ptr();
@@ -69,6 +73,6 @@ pub fn backup_file(save: bool) -> Result<Option<PathBuf>> {
 }
 
 #[cfg(not(windows))]
-pub fn backup_file(_save: bool) -> Result<Option<PathBuf>> {
+pub fn backup_file(_save: bool, _directory: &Path) -> Result<Option<PathBuf>> {
     anyhow::bail!("Saving and restoring Windows settings requires Windows")
 }

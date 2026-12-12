@@ -12,7 +12,7 @@ const TOPICS: [HelpTopic; 8] = [
         sections: &[
             ("Choose a topic", "Click a topic or scroll over the topic list to switch topics. On narrow terminals, click Prev and Next. Scroll over this article or use Scroll up and Scroll down to read more. Left and Right also switch topics."),
             ("Select > Review > Apply", "Start in Tweaks, read the effect and trade-off, then review your choices before applying. Opening NightOwl, choosing a setup and selecting a setting do not change Windows."),
-            ("Recover before another batch", "Backups saves supported current settings. Undo last restores originals from the previous operation. Keep recovery data until restoration is verified."),
+            ("Keep originals", "Undo last covers the latest operation. Before another verified batch replaces it, earlier originals are saved in NightOwl's backups folder. Open backup starts there. Interrupted operations still require recovery first."),
             ("Explore the other pages", "Hardware reads local component information. FPS controls the optional capture and visible tray companion. Keyboard lists shortcuts; Limits & safety explains platform and performance limits."),
             ("Recommended", "Recommended reads observed hardware and selects optional preferences for review. Read each reason and effect, uncheck anything, then choose Review. It does not apply changes or promise higher FPS."),
         ],
@@ -51,7 +51,7 @@ const TOPICS: [HelpTopic; 8] = [
             ("Save current settings", "Backups > Save backup reads supported settings into an authenticated .nightowl file. Choose a separate safe location. Unreadable entries are reported; an existing file is not silently replaced."),
             ("Restore a snapshot", "Open backup only previews current and saved values. Restore backup asks for confirmation, saves the current values for Undo last, writes and verifies. A backup belongs to this Windows account and PC."),
             ("Undo the last operation", "Undo last restores saved originals for settings NightOwl attempted. Values changed elsewhere are conflicts and are left alone. Unconfirmed interrupted writes may need manual review. Keep recovery.dpapi until recovery is verified."),
-            ("Before another batch", "Finish outstanding Undo before another restore, update or uninstall. Backups save settings, not personal files, games, drivers or a Windows disk image. Power restores can select a saved plan; battery/DC values stay unchanged."),
+            ("Before another batch", "Verified batches can continue; earlier originals are saved and verified in %LOCALAPPDATA%\\NightOwl\\backups before the recovery record is replaced. Open backup previews them. Interrupted operations must finish recovery first. Backups save settings, not personal files or a Windows disk image. Battery/DC values stay unchanged."),
         ],
         keys: &[
             ("K", "Open Backups."),

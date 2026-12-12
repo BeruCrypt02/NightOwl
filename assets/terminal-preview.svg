@@ -32,10 +32,10 @@
 <text x="24" y="500">│                                                            <tspan fill="#d1a958">r;::issArX</tspan>                                                            │</text>
 <text x="24" y="518">│                                                              |     |                                                             │</text>
 <text x="24" y="536">│                                                             /|\   /|\                                                            │</text>
-<text x="24" y="554">│                                                   Make Windows feel like yours.                                                  │</text>
-<text x="24" y="572">│                                                    Select  &gt;  Review  &gt;  Apply                                                   │</text>
-<text x="24" y="590">│                                                                                                                                  │</text>
-<text x="24" y="608">│                                        110 settings to explore. Start with a quick setup.                                        │</text>
+<text x="24" y="554">│                                           110 settings to explore. Make Windows yours.                                           │</text>
+<text x="24" y="572">│                                             Start with Recommended. Uncheck anything.                                            │</text>
+<text x="24" y="590">│                                           Review &gt; Apply. Nothing changes until Apply.                                           │</text>
+<text x="24" y="608">│                                           Enter: Recommended / Mouse: buttons / ?: Help                                          │</text>
 <text x="24" y="626">│                                                                                                                                  │</text>
 <text x="24" y="644">│                                                                                                                                  │</text>
 <text x="24" y="662">│                                                                                                                                  │</text>
@@ -46,9 +46,9 @@
 <text x="24" y="752">│                                                                                                                                  │</text>
 <text x="24" y="770">│                                                                                                                                  │</text>
 <text x="24" y="788">│                                                                                                                                  │</text>
-<text x="24" y="806">│                                             ╭────────────────╮ ╭─────────╮ ╭──────╮                                              │</text>
-<text x="24" y="824">│                                             │ Explore tweaks │ │ Backups │ │ Exit │                                              │</text>
-<text x="24" y="842">│                                             ╰────────────────╯ ╰─────────╯ ╰──────╯                                              │</text>
+<text x="24" y="806">│                                     ╭────────────────╮ ╭─────────────╮ ╭─────────╮ ╭──────╮                                      │</text>
+<text x="24" y="824">│                                     │ Explore tweaks │ │ Recommended │ │ Backups │ │ Exit │                                      │</text>
+<text x="24" y="842">│                                     ╰────────────────╯ ╰─────────────╯ ╰─────────╯ ╰──────╯                                      │</text>
 <text x="24" y="860">│Choose a section / ? help                                                                                                         │</text>
 <text x="24" y="878">╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯</text>
 </g>

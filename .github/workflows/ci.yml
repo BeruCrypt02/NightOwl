@@ -75,6 +75,20 @@ jobs:
       - name: Build Windows x64 release
         if: runner.os == 'Windows'
         run: cargo build --release --locked --target x86_64-pc-windows-msvc
+      - name: Verify Windows terminal animation
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $executable = Join-Path $PWD 'target/x86_64-pc-windows-msvc/release/nightowl.exe'
+          foreach ($size in @(@(80, 26), @(132, 48))) {
+            foreach ($frame in 0..63) {
+              $preview = & $executable --preview --width $size[0] --height $size[1] --frame $frame
+              if ($LASTEXITCODE -ne 0) { throw "Terminal preview failed at frame $frame" }
+              if (($preview -join "`n") -notmatch 'NightOwl 0\.1\.2' -or ($preview -join "`n") -notmatch 'Recommended') {
+                throw "Terminal preview is incomplete at frame $frame"
+              }
+            }
+          }
       - name: Windows CLI smoke
         if: runner.os == 'Windows' && hashFiles('tests/**') != ''
         shell: pwsh
